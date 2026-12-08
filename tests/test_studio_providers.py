@@ -189,3 +189,18 @@ def test_audio_cache_key_tracks_tts_settings(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("OPENAI_TTS_MODEL", "b")
     voice.synthesize("hi", 1, tmp_path, "fake")
     assert len(calls) == 2
+
+
+def test_image_cache_key_tracks_model(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("STUDIO_FAL_IMAGE_MODEL", "a")
+    calls = []
+    monkeypatch.setitem(
+        visuals.IMAGE_PROVIDERS,
+        "fal",
+        lambda p, a, out: (calls.append(1), out.write_bytes(b"x" * 2000)),
+    )
+    first = visuals.generate_image("vault", 1, "9:16", tmp_path, "fal")
+    assert visuals.generate_image("vault", 1, "9:16", tmp_path, "fal") == first
+    monkeypatch.setenv("STUDIO_FAL_IMAGE_MODEL", "b")
+    assert visuals.generate_image("vault", 1, "9:16", tmp_path, "fal") != first
+    assert len(calls) == 2

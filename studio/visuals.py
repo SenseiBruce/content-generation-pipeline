@@ -234,6 +234,15 @@ _KEYS = [
 ]
 
 
+# Env vars that change which model a provider uses; part of the image cache key.
+_MODEL_ENV = {
+    "runware": "STUDIO_RUNWARE_MODEL",
+    "fal": "STUDIO_FAL_IMAGE_MODEL",
+    "openai": "OPENAI_IMAGE_MODEL",
+    "gemini": "GEMINI_IMAGE_MODEL",
+}
+
+
 def pick_image_provider(requested: str) -> str:
     if requested and requested != "auto":
         if requested not in IMAGE_PROVIDERS:
@@ -251,7 +260,8 @@ def generate_image(
     prompt: str, scene_id: int, aspect: str, out_dir: Path, provider: str, attempts: int = 3
 ) -> Path:
     """Generate (or reuse) the still for one scene."""
-    out = out_dir / f"image_{scene_id:02d}_{short_hash(provider, prompt, aspect)}.png"
+    model = os.getenv(_MODEL_ENV.get(provider, ""), "") if provider in _MODEL_ENV else ""
+    out = out_dir / f"image_{scene_id:02d}_{short_hash(provider, model, prompt, aspect)}.png"
     if out.exists() and out.stat().st_size > 1000:
         return out
     out_dir.mkdir(parents=True, exist_ok=True)
