@@ -1,0 +1,244 @@
+"""Voiceover: one audio file per scene, plus word timings for captions.
+
+Providers (pick with ``--tts`` or ``STUDIO_TTS``):
+
+* ``edge``       Microsoft Edge neural voices via ``edge-tts``. Free, no key,
+                 returns exact word timings. Default.
+* ``elevenlabs`` Most natural voices. Needs ``ELEVENLABS_API_KEY``; returns
+                 character timings that are turned into word timings.
+* ``openai``     ``gpt-4o-mini-tts``. Needs ``OPENAI_API_KEY``.
+* ``voicebox``   The Voicebox (Qwen3-TTS) server the news pipeline already uses,
+                 including cloned voice profiles. Needs ``VOICEBOX_PROFILE_ID``.
+* ``silent``     Silence of the right length. For offline tests and dry runs.
+
+When a provider gives no word timings, they are measured with faster-whisper
+if it is installed (the approach openLens uses with WhisperX), otherwise
+estimated from word length.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+import re
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
+
+from pipeline import http_client
+from studio.media import probe_duration, run_ffmpeg, short_hash
+from studio.models import SceneAudio, WordTiming
+
+DEFAULT_VOICES = {
+    "edge": "en-US-AndrewMultilingualNeural",
+    "elevenlabs": "JBFqnCBsd6RMkjVDRZzb",
+    "openai": "onyx",
+    "voicebox": "",
+    "silent": "",
+}
+WORDS_PER_SECOND = 2.6
+
+
+def _clean_for_speech(text: str) -> str:
+    text = re.sub(r"[*_#`~]", "", text)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def estimate_word_timings(text: str, duration: float, lead: float = 0.05) -> List[WordTiming]:
+    """Spread words over ``duration`` in proportion to their length."""
+    words = text.split()
+    if not words:
+        return []
+    usable = max(duration - 2 * lead, 0.1)
+    weights = [
+        len(re.sub(r"\W", "", w)) + 2 + (3 if re.search(r"[.!?,;:]$", w) else 0) for w in words
+    ]
+    total = float(sum(weights))
+    timings: List[WordTiming] = []
+    cursor = lead
+    for word, weight in zip(words, weights):
+        span = usable * weight / total
+        timings.append(WordTiming(text=word, start=round(cursor, 3), end=round(cursor + span, 3)))
+        cursor += span
+    return timings
+
+
+def _chars_to_words(chars: List[str], starts: List[float], ends: List[float]) -> List[WordTiming]:
+    words: List[WordTiming] = []
+    buf, w_start, w_end = "", None, 0.0
+    for ch, s, e in zip(chars, starts, ends):
+        if ch.isspace():
+            if buf.strip():
+                words.append(WordTiming(text=buf.strip(), start=w_start or 0.0, end=w_end))
+            buf, w_start = "", None
+            continue
+        if w_start is None:
+            w_start = s
+        buf += ch
+        w_end = e
+    if buf.strip():
+        words.append(WordTiming(text=buf.strip(), start=w_start or 0.0, end=w_end))
+    return words
+
+
+# ── Providers. Each writes ``out`` and returns word timings or None. ──────────
+
+
+def _edge(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    import edge_tts  # local import: optional dependency
+
+    rate = os.getenv("STUDIO_VOICE_RATE", "+0%")
+    proxy = os.getenv("STUDIO_EDGE_PROXY") or None
+
+    async def run() -> List[WordTiming]:
+        comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary", proxy=proxy)
+        words: List[WordTiming] = []
+        with open(out, "wb") as fh:
+            async for chunk in comm.stream():
+                if chunk["type"] == "audio":
+                    fh.write(chunk["data"])
+                elif chunk["type"] == "WordBoundary":
+                    start = chunk["offset"] / 10_000_000
+                    words.append(
+                        WordTiming(
+                            text=chunk["text"],
+                            start=round(start, 3),
+                            end=round(start + chunk["duration"] / 10_000_000, 3),
+                        )
+                    )
+        return words
+
+    return asyncio.run(run())
+
+
+def _elevenlabs(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    key = os.getenv("ELEVENLABS_API_KEY", "")
+    if not key:
+        raise RuntimeError("ELEVENLABS_API_KEY is not set")
+    resp = http_client.post(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps",
+        headers={"xi-api-key": key, "Content-Type": "application/json"},
+        json={
+            "text": text,
+            "model_id": os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2"),
+            "output_format": "mp3_44100_128",
+        },
+        timeout=180,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    out.write_bytes(base64.b64decode(data["audio_base64"]))
+    align = data.get("alignment") or data.get("normalized_alignment") or {}
+    if align.get("characters"):
+        return _chars_to_words(
+            align["characters"],
+            align["character_start_times_seconds"],
+            align["character_end_times_seconds"],
+        )
+    return None
+
+
+def _openai(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    key = os.getenv("OPENAI_API_KEY", "")
+    if not key:
+        raise RuntimeError("OPENAI_API_KEY is not set")
+    payload: Dict[str, str] = {
+        "model": os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
+        "voice": voice,
+        "input": text,
+        "response_format": "mp3",
+    }
+    instructions = os.getenv("STUDIO_VOICE_INSTRUCTIONS")
+    if instructions:
+        payload["instructions"] = instructions
+    resp = http_client.post(
+        "https://api.openai.com/v1/audio/speech",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json=payload,
+        timeout=180,
+    )
+    resp.raise_for_status()
+    out.write_bytes(resp.content)
+    return None
+
+
+def _voicebox(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    import agents.voicer as voicer
+
+    if voice:
+        voicer.VOICEBOX_PROFILE_ID = voice
+    if not voicer._synthesize_with_voicebox(text, out):
+        raise RuntimeError("Voicebox generation failed (is the server running?)")
+    return None
+
+
+def _silent(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    duration = max(len(text.split()) / WORDS_PER_SECOND, 1.0)
+    run_ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", f"{duration:.2f}", str(out)])
+    return None
+
+
+PROVIDERS: Dict[str, Tuple[Callable[[str, str, Path], Optional[List[WordTiming]]], str]] = {
+    "edge": (_edge, "mp3"),
+    "elevenlabs": (_elevenlabs, "mp3"),
+    "openai": (_openai, "mp3"),
+    "voicebox": (_voicebox, "wav"),
+    "silent": (_silent, "wav"),
+}
+
+
+def pick_provider(requested: str) -> str:
+    if requested and requested != "auto":
+        if requested not in PROVIDERS:
+            raise ValueError(f"unknown TTS provider '{requested}'; choose {sorted(PROVIDERS)}")
+        return requested
+    if os.getenv("ELEVENLABS_API_KEY"):
+        return "elevenlabs"
+    return "edge"
+
+
+def _whisper_words(path: Path, text: str) -> Optional[List[WordTiming]]:
+    """Measure word timings with faster-whisper when it is installed."""
+    try:
+        from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    model = WhisperModel(os.getenv("STUDIO_WHISPER_MODEL", "base"), compute_type="int8")
+    segments, _ = model.transcribe(str(path), word_timestamps=True, initial_prompt=text)
+    heard = [w for seg in segments for w in (seg.words or [])]
+    script_words = text.split()
+    if not heard or abs(len(heard) - len(script_words)) > max(2, len(script_words) // 10):
+        return None
+    # Keep the script's spelling; take whisper's timing.
+    return [
+        WordTiming(text=sw, start=round(hw.start, 3), end=round(hw.end, 3))
+        for sw, hw in zip(script_words, heard)
+    ]
+
+
+def synthesize(
+    text: str,
+    scene_id: int,
+    out_dir: Path,
+    provider: str,
+    voice: str = "",
+) -> SceneAudio:
+    """Voice one scene, reusing the cached file when text and voice are unchanged."""
+    fn, ext = PROVIDERS[provider]
+    voice = voice or DEFAULT_VOICES.get(provider, "")
+    spoken = _clean_for_speech(text)
+    key = short_hash(provider, voice, spoken, os.getenv("STUDIO_VOICE_RATE", ""))
+    out = out_dir / f"voice_{scene_id:02d}_{key}.{ext}"
+    meta = out.with_suffix(".json")
+    if out.exists() and meta.exists() and out.stat().st_size > 0:
+        return SceneAudio.model_validate_json(meta.read_text(encoding="utf-8"))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    words = fn(spoken, voice, out)
+    duration = probe_duration(out)
+    if not words:
+        words = _whisper_words(out, spoken) or estimate_word_timings(spoken, duration)
+    audio = SceneAudio(path=str(out), duration=duration, words=words)
+    meta.write_text(json.dumps(audio.model_dump(), indent=2), encoding="utf-8")
+    return audio

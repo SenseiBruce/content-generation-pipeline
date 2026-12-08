@@ -1,0 +1,172 @@
+import base64
+import json
+from pathlib import Path
+
+import pytest
+
+from studio import director, visuals, voice
+from studio.captions import build_ass, build_srt, group_words
+from studio.models import Scene, VideoPlan, WordTiming
+
+
+class FakeResponse:
+    def __init__(self, payload=None, content=b"", text=""):
+        self._payload = payload
+        self.content = content
+        self.text = text or json.dumps(payload or {})
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+def _plan() -> VideoPlan:
+    return VideoPlan(
+        title="Gold",
+        scenes=[
+            Scene(id=1, narration="Gold hit a record.", visual_prompt="vault door"),
+            Scene(id=2, narration="You should know why."),
+        ],
+    )
+
+
+def test_director_uses_llm_prompts(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    reply = {
+        "style": "warm film look",
+        "scenes": [
+            {"id": 1, "visual_prompt": "a giant vault door opening", "motion_prompt": "push in"},
+            {"id": 2, "visual_prompt": "a woman reading news", "motion_prompt": "pan left"},
+        ],
+    }
+    sent = {}
+
+    def fake_post(url, **kwargs):
+        sent.update(kwargs["json"])
+        return FakeResponse({"choices": [{"message": {"content": json.dumps(reply)}}]})
+
+    monkeypatch.setattr("pipeline.http_client.post", fake_post)
+    plan = director.direct(_plan())
+    assert plan.style == "warm film look"
+    assert plan.scenes[1].visual_prompt == "a woman reading news"
+    assert plan.scenes[0].motion_prompt == "push in"
+    # The scriptwriter's visual note is passed to the LLM.
+    assert "vault door" in sent["messages"][1]["content"]
+    prompt = director.image_prompt(plan, 0)
+    assert "warm film look" in prompt and "no text" in prompt
+
+
+def test_director_falls_back_without_key(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    plan = director.direct(_plan())
+    assert plan.scenes[0].visual_prompt == "vault door"
+    assert "record" in plan.scenes[0].visual_prompt or plan.scenes[1].visual_prompt
+    assert plan.scenes[1].visual_prompt.startswith("A cinematic scene")
+    assert plan.style == director.DEFAULT_STYLE
+
+
+def test_estimated_word_timings_cover_duration():
+    words = voice.estimate_word_timings("One two three, four.", 2.0)
+    assert [w.text for w in words] == ["One", "two", "three,", "four."]
+    assert words[0].start >= 0 and words[-1].end <= 2.0
+    assert all(a.end <= b.start + 1e-6 for a, b in zip(words, words[1:]))
+
+
+def test_elevenlabs_character_alignment_becomes_words(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
+    chars = list("Hi you")
+    payload = {
+        "audio_base64": base64.b64encode(b"mp3").decode(),
+        "alignment": {
+            "characters": chars,
+            "character_start_times_seconds": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5],
+            "character_end_times_seconds": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+        },
+    }
+    monkeypatch.setattr("pipeline.http_client.post", lambda *a, **k: FakeResponse(payload))
+    words = voice._elevenlabs("Hi you", "voice", tmp_path / "a.mp3")
+    assert [(w.text, w.start, w.end) for w in words] == [("Hi", 0.0, 0.2), ("you", 0.3, 0.6)]
+
+
+def test_auto_provider_selection(monkeypatch):
+    for key in (
+        "ELEVENLABS_API_KEY",
+        "RUNWARE_API_KEY",
+        "FAL_KEY",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    assert voice.pick_provider("auto") == "edge"
+    assert visuals.pick_image_provider("auto") == "pollinations"
+    monkeypatch.setenv("FAL_KEY", "x")
+    assert visuals.pick_image_provider("auto") == "fal"
+    with pytest.raises(ValueError):
+        visuals.pick_image_provider("midjourney")
+
+
+def test_fal_queue_polls_until_complete(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("FAL_KEY", "k")
+    monkeypatch.setattr(visuals.time, "sleep", lambda s: None)
+    statuses = iter(["IN_QUEUE", "IN_PROGRESS", "COMPLETED"])
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append(("post", url, kwargs["json"]))
+        return FakeResponse(
+            {"request_id": "r1", "status_url": "https://q/s", "response_url": "https://q/r"}
+        )
+
+    def fake_get(url, **kwargs):
+        calls.append(("get", url))
+        if url == "https://q/s":
+            return FakeResponse({"status": next(statuses)})
+        if url == "https://q/r":
+            return FakeResponse({"video": {"url": "https://cdn/v.mp4"}})
+        return FakeResponse(content=b"\x00" * 5000)
+
+    monkeypatch.setattr("pipeline.http_client.post", fake_post)
+    monkeypatch.setattr("pipeline.http_client.get", fake_get)
+    image = tmp_path / "img.png"
+    image.write_bytes(b"\x89PNG" + b"\x00" * 2000)
+    out = visuals.animate_image(image, "slow push in", 6.0, 1, "9:16", tmp_path)
+    assert out.exists() and out.stat().st_size == 5000
+    payload = calls[0][2]
+    assert payload["image_url"].startswith("data:image/png;base64,")
+    assert payload["num_frames"] == 97  # 6s at 16fps + 1
+    assert calls[0][1].endswith(visuals.DEFAULT_FAL_VIDEO_MODEL)
+
+
+def test_runware_image(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("RUNWARE_API_KEY", "k")
+    monkeypatch.setattr(
+        "pipeline.http_client.post",
+        lambda *a, **k: FakeResponse({"data": [{"imageURL": "https://img/1.png"}]}),
+    )
+    monkeypatch.setattr(
+        "pipeline.http_client.get", lambda *a, **k: FakeResponse(content=b"p" * 2000)
+    )
+    path = visuals.generate_image("a vault", 3, "16:9", tmp_path, "runware")
+    assert path.name.startswith("image_03_") and path.stat().st_size == 2000
+    # Cached on the second call: no network needed.
+    monkeypatch.setattr("pipeline.http_client.post", None)
+    assert visuals.generate_image("a vault", 3, "16:9", tmp_path, "runware") == path
+
+
+def test_captions_highlight_each_word():
+    words = [
+        WordTiming(text="Gold", start=0.0, end=0.4),
+        WordTiming(text="hit", start=0.4, end=0.7),
+        WordTiming(text="records.", start=0.7, end=1.2),
+        WordTiming(text="Why?", start=1.5, end=1.9),
+    ]
+    assert [len(g) for g in group_words(words, 3)] == [3, 1]
+    ass = build_ass(words, (1080, 1920), titles=[(0.0, 2.0, "1,000 tonnes")])
+    dialogue = [ln for ln in ass.splitlines() if ln.startswith("Dialogue: 0")]
+    assert len(dialogue) == 4
+    assert "{\\c&H0000E5FF&" in dialogue[0] and "GOLD" in dialogue[0]
+    assert "Title,,0,0,0,,1,000 TONNES" in ass
+    srt = build_srt(words)
+    assert "00:00:00,000 --> 00:00:01,200" in srt

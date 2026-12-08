@@ -1,0 +1,120 @@
+"""End-to-end render with offline providers (silent voice, placeholder images)."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import make_video
+from studio import assemble
+
+pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+
+SCRIPT = """Title: Tiny Test
+Scene 1
+Visual: a lighthouse at dusk
+Voiceover: The light never sleeps.
+SFX: waves crashing
+
+Scene 2
+Voiceover: Ships trust it with their lives.
+Text on screen: Since 1890
+"""
+
+
+def _duration(path: Path) -> float:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return float(out.stdout.strip())
+
+
+def test_scene_timing_math():
+    lengths = assemble.scene_lengths([2.0, 3.0], gap=0.5)
+    assert lengths == [2.5, 3.5]
+    assert assemble.scene_starts(lengths) == [0.0, 2.5]
+
+
+def test_make_video_end_to_end(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("STUDIO_KENBURNS_UPSCALE", "1")
+    script = tmp_path / "script.txt"
+    script.write_text(SCRIPT, encoding="utf-8")
+    args = [str(script), "--tts", "silent", "--images", "placeholder", "--no-llm"]
+    args += ["--aspect", "16:9", "--out", str(tmp_path / "out")]
+    assert make_video.main(args) == 0
+
+    folder = tmp_path / "out" / "tiny-test"
+    for name in (
+        "final.mp4",
+        "clean.mp4",
+        "voiceover.wav",
+        "captions.srt",
+        "captions.ass",
+        "plan.json",
+    ):
+        assert (folder / name).exists(), name
+
+    timeline = json.loads((folder / "timeline.json").read_text())
+    assert timeline["resolution"] == [1920, 1080]
+    assert timeline["sfx_cues"] == [{"scene": 1, "at": 0.0, "note": "waves crashing"}]
+    assert timeline["scenes"][1]["start"] == timeline["scenes"][0]["end"]
+    # Picture, voice and the timeline all agree on length.
+    assert abs(_duration(folder / "final.mp4") - timeline["duration"]) < 0.15
+    assert abs(_duration(folder / "voiceover.wav") - timeline["duration"]) < 0.05
+
+    # Plan-only, then render from the (edited) plan reuses the folder.
+    assert (
+        make_video.main([str(script), "--plan-only", "--no-llm", "--out", str(tmp_path / "p")]) == 0
+    )
+    plan_path = tmp_path / "p" / "tiny-test" / "plan.json"
+    plan = json.loads(plan_path.read_text())
+    plan["scenes"][0]["narration"] = "The light never ever sleeps."
+    plan_path.write_text(json.dumps(plan))
+    argv = ["--from-plan", str(plan_path), "--tts", "silent", "--images", "placeholder"]
+    argv += ["--no-llm", "--transition", "0"]
+    assert make_video.main(argv) == 0
+    assert (plan_path.parent / "final.mp4").exists()
+
+
+def test_ai_motion_clips_are_fitted_to_scene_length(tmp_path: Path, monkeypatch):
+    """--animate fal path, with the fal call replaced by a short local test clip."""
+    clip = tmp_path / "gen.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=480x848:rate=16",
+            "-t",
+            "1.5",
+            str(clip),
+        ],
+        check=True,
+    )
+    monkeypatch.setenv("FAL_KEY", "test")
+    monkeypatch.setattr("studio.visuals.animate_image", lambda *a, **k: clip)
+    script = tmp_path / "s.txt"
+    script.write_text(SCRIPT, encoding="utf-8")
+    args = [
+        str(script),
+        "--tts",
+        "silent",
+        "--images",
+        "placeholder",
+        "--no-llm",
+        "--animate",
+        "fal",
+    ]
+    args += ["--out", str(tmp_path / "out")]
+    assert make_video.main(args) == 0
+    folder = tmp_path / "out" / "tiny-test"
+    timeline = json.loads((folder / "timeline.json").read_text())
+    assert abs(_duration(folder / "final.mp4") - timeline["duration"]) < 0.15
