@@ -1,0 +1,102 @@
+# Script-to-video pipeline: research, analysis and plan
+
+Goal: paste one script (written by ChatGPT) and get a finished video where the
+voice, visuals, motion and captions are all AI-generated. Sound effects are the
+one thing added by hand in an editor, so the pipeline also exports what an
+editor needs for that.
+
+## 1. Research
+
+### The four attached repos
+
+| Repo | What it does | Worth reusing |
+|---|---|---|
+| **content-generation-pipeline** (this repo, Python) | Finance-news Shorts factory: RSS → LLM scoring → GPT script → judge → Voicebox TTS → Runware images → FFmpeg stitch → YouTube upload. | `pipeline/http_client` (mockable HTTP), logger, Runware schema, Voicebox call, FFmpeg Ken Burns idea, offline pytest style. |
+| **video-studio** (Node + Remotion) | NLP-topic Shorts. Gemini "Nano Banana" images with Pollinations fallback, OpenAI `tts-1`, Remotion word-by-word kinetic captions, many hand-coded compositions. | Word-by-word highlighted caption style, Gemini + Pollinations image providers, the `{title, scenes:[{text, imagePrompt}]}` script shape. |
+| **triple-perigee** (Python + moviepy) | JSON `script_text` → sentence split → `edge-tts` → placeholder images → Ken Burns. Telegram intake idea. | `edge-tts` as a free, keyless voice; sentence-based scene splitting; pluggable generator protocol. |
+| **openLens / VoiceCut** (FastAPI + React) | Speech-aware editor: Silero VAD, WhisperX word timestamps, auto-editor cuts, SRT/VTT export. | Word-level alignment with Whisper when a TTS gives no timings; SRT export for editors. |
+
+### Open-source projects looked at
+
+* **MoneyPrinterTurbo** (harry0703): topic → script → TTS (Edge, ElevenLabs, Kokoro, Chatterbox…) → stock or AI footage → subtitles (Edge timings, or faster-whisper) → music → MP4, 9:16 / 16:9 / 1:1, batch mode. Borrowed: provider-agnostic TTS with Edge as the free default, subtitles from TTS word timings with Whisper as the fallback, aspect presets.
+* **ShortGPT** (RayVentura): LLM "editing engine" that plans assets per segment. Borrowed: one LLM call that plans visuals for the whole video rather than per scene in isolation.
+* Open TTS landscape (Kokoro-82M, Chatterbox, Qwen3-TTS, Pocket TTS): Qwen3-TTS is what Voicebox already runs, so local cloned voices are covered through the existing Voicebox provider.
+* Image-to-video: **Wan 2.2** (open weights) and **LTX-2** are the current open models; both are hosted on fal.ai with a simple queue API, so real motion is one API key away without a local GPU.
+
+## 2. Analysis: what was missing for script-in, video-out
+
+The existing pipeline writes its own scripts from news, and its schema forces
+exactly five scenes of 15–22 words, so it cannot take an arbitrary ChatGPT
+script. Specifically missing:
+
+1. **A script parser** for the formats ChatGPT actually produces (labeled
+   Visual/Voiceover blocks, markdown tables, plain prose), that keeps the
+   narration word for word and pulls stage directions out of what is spoken.
+2. **Visual consistency**: per-scene prompts written in isolation drift in look.
+3. **Timing from the voice**: scenes must last exactly as long as the narration.
+4. **Word-timed captions** (video-studio had them in Remotion only).
+5. **Real motion** beyond Ken Burns.
+6. **Editor handoff** for manual SFX: a caption-free cut, separate voice track,
+   SRT, and the SFX notes from the script with timestamps.
+7. **Provider choice** without code changes, and a free path with no keys.
+
+## 3. Plan (as built)
+
+```
+script.txt ─▶ parse ─▶ art direct ─▶ voice ─┐
+                                    images ─┼─▶ time ─▶ motion ─▶ assemble ─▶ export
+```
+
+| Stage | Module | Default | Alternatives |
+|---|---|---|---|
+| Parse script into scenes | `studio/parser.py` | rules (labels, tables, prose, JSON) | — |
+| Art direction (style guide + per-scene image & motion prompts) | `studio/director.py` | OpenRouter `gpt-4o` if `OPENROUTER_API_KEY` | rule-based prompts |
+| Voiceover + word timings | `studio/voice.py` | Edge neural voices (free) | ElevenLabs, OpenAI `gpt-4o-mini-tts`, Voicebox/Qwen3-TTS, silent |
+| Images | `studio/visuals.py`, `studio/kling.py` | first provider with a key: Kling → Runware → fal FLUX → OpenAI `gpt-image-1` → Gemini; else Pollinations (free) | placeholder |
+| Motion | `studio/visuals.py`, `studio/kling.py`, `studio/assemble.py` | Kling image-to-video if keyed, else fal (Wan 2.2) if keyed, else Ken Burns (local FFmpeg) | — |
+| Timing & assembly | `studio/assemble.py` | scene = narration + 0.35s; 0.4s crossfades kept in sync | hard cuts |
+| Captions | `studio/captions.py` | ASS, 3 words at a time, spoken word highlighted | SRT for editors |
+| Orchestration & cache | `studio/run.py`, `make_video.py` | | |
+
+Build order followed: models → parser → director → voice → visuals → assembly
+→ captions → CLI → offline tests (silent voice + placeholder images render a
+real MP4 in CI).
+
+### Setup for ElevenLabs + Kling
+
+1. `cp .env.template .env`, then fill in `ELEVENLABS_API_KEY`, `KLING_API_KEY`
+   (or `KLING_ACCESS_KEY` + `KLING_SECRET_KEY`) and `OPENROUTER_API_KEY`.
+2. `python3 make_video.py --check`. It makes one free call per service, lists
+   your ElevenLabs voices, and generates nothing. Put the voice id you want in
+   `STUDIO_VOICE` and run the check again until every line says OK.
+
+With those keys set, `auto` picks ElevenLabs for the voice and Kling for both
+the stills and the motion. Kling clips are requested at the scene's length
+(3–15s on Kling 3.0) with Kling's own audio off, because the voice comes from
+ElevenLabs and SFX are added by hand.
+
+### Running it
+
+```bash
+pip install -r requirements.lock
+python3 make_video.py examples/sample_script.md               # 9:16 Short
+python3 make_video.py my_script.txt --aspect 16:9             # YouTube landscape
+python3 make_video.py my_script.txt --animate fal             # AI motion (FAL_KEY)
+python3 make_video.py my_script.txt --plan-only               # review plan.json first
+python3 make_video.py --from-plan data/videos/<slug>/plan.json
+```
+
+Output in `data/videos/<slug>/`:
+
+* `final.mp4`: captions burned in
+* `clean.mp4`: no captions; import into the editor to lay SFX
+* `voiceover.wav`, `captions.srt`, `captions.ass`
+* `timeline.json`: each scene's start/end, plus `sfx_cues` from the script's SFX lines
+* `plan.json`: the editable plan; re-running regenerates only changed scenes
+
+### Next steps (not built yet)
+
+* AI background music (e.g. ElevenLabs Music or an open model) instead of `--music file`.
+* Export an FCPXML / EDL timeline with SFX markers so Resolve or Premiere opens it directly.
+* Driving an editor (e.g. Artcraft) remotely for the SFX pass.
+* Character consistency via reference images (Gemini image editing or FLUX Kontext) for scripts with a recurring person.

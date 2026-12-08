@@ -28,6 +28,7 @@ dependencies = [
     "google-auth==2.35.0",
     "google-auth-oauthlib==1.2.1",
     "google-auth-httplib2==0.4.1",
+    "edge-tts==7.2.8",
 ]
 
 [dependency-groups]
@@ -56,9 +57,12 @@ ignore = ["E402"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E501"]
+# Long LLM prompt text and the ASS subtitle header are kept verbatim.
+"studio/director.py" = ["E501"]
+"studio/captions.py" = ["E501"]
 
 [tool.coverage.run]
-source = ["agents", "pipeline"]
+source = ["agents", "pipeline", "studio"]
 omit = ["tests/*"]
 
 [tool.coverage.report]
@@ -70,5 +74,5 @@ python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
 pretty = true
-files = ["agents", "pipeline"]
+files = ["agents", "pipeline", "studio"]
 disable_error_code = ["import-untyped"]

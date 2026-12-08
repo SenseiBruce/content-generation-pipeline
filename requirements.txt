@@ -20,6 +20,10 @@ pydantic==2.9.2
 # Optional fallback if system ffmpeg lacks freetype/drawtext support
 pillow==12.3.0
 
+# ── Script-to-video studio (make_video.py) ───────────────────────────────────
+# Free neural voices with word timings for captions.
+edge-tts==7.2.8
+
 # Voicebox is the default TTS engine (see VOICEBOX_* in .env.template).
 # gTTS is optional and lives in requirements-optional.txt.
 
