@@ -208,7 +208,8 @@ def _whisper_words(path: Path, text: str) -> Optional[List[WordTiming]]:
     segments, _ = model.transcribe(str(path), word_timestamps=True, initial_prompt=text)
     heard = [w for seg in segments for w in (seg.words or [])]
     script_words = text.split()
-    if not heard or abs(len(heard) - len(script_words)) > max(2, len(script_words) // 10):
+    if len(heard) != len(script_words):
+        # Whisper split or merged words differently; a partial list would drop captions.
         return None
     # Keep the script's spelling; take whisper's timing.
     return [
@@ -228,7 +229,17 @@ def synthesize(
     fn, ext = PROVIDERS[provider]
     voice = voice or DEFAULT_VOICES.get(provider, "")
     spoken = _clean_for_speech(text)
-    key = short_hash(provider, voice, spoken, os.getenv("STUDIO_VOICE_RATE", ""))
+    settings = [
+        os.getenv(name, "")
+        for name in (
+            "STUDIO_VOICE_RATE",
+            "STUDIO_VOICE_INSTRUCTIONS",
+            "OPENAI_TTS_MODEL",
+            "ELEVENLABS_MODEL",
+            "VOICEBOX_API_URL",
+        )
+    ]
+    key = short_hash(provider, voice, spoken, *settings)
     out = out_dir / f"voice_{scene_id:02d}_{key}.{ext}"
     meta = out.with_suffix(".json")
     if out.exists() and meta.exists() and out.stat().st_size > 0:

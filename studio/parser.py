@@ -379,13 +379,18 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
     sfx = data.get("sfx") or []
     if isinstance(sfx, str):
         sfx = [sfx]
+    draft = _Draft()
+    narration = _split_directions(
+        pick("narration", "voice_over", "voiceover", "text", "vo", "script"), draft
+    )
+    visual = pick("visual_prompt", "image_prompt", "imagePrompt", "visual", "visuals")
     return Scene(
         id=int(data.get("id") or index + 1),
-        narration=pick("narration", "voice_over", "voiceover", "text", "vo", "script"),
-        visual_prompt=pick("visual_prompt", "image_prompt", "imagePrompt", "visual", "visuals"),
+        narration=narration,
+        visual_prompt=visual or " ".join(draft.visual),
         motion_prompt=pick("motion_prompt", "motion"),
         on_screen_text=pick("on_screen_text", "caption"),
-        sfx=list(sfx),
+        sfx=list(sfx) + draft.sfx,
     )
 
 

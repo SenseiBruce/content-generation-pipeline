@@ -170,3 +170,22 @@ def test_captions_highlight_each_word():
     assert "Title,,0,0,0,,1,000 TONNES" in ass
     srt = build_srt(words)
     assert "00:00:00,000 --> 00:00:01,200" in srt
+
+
+def test_audio_cache_key_tracks_tts_settings(monkeypatch, tmp_path: Path):
+    calls = []
+
+    def fake_provider(text, voice_name, out):
+        calls.append(text)
+        out.write_bytes(b"x")
+        return [WordTiming(text="hi", start=0.0, end=0.5)]
+
+    monkeypatch.setitem(voice.PROVIDERS, "fake", (fake_provider, "mp3"))
+    monkeypatch.setattr(voice, "probe_duration", lambda p: 1.0)
+    monkeypatch.setenv("OPENAI_TTS_MODEL", "a")
+    voice.synthesize("hi", 1, tmp_path, "fake")
+    voice.synthesize("hi", 1, tmp_path, "fake")
+    assert len(calls) == 1  # cached
+    monkeypatch.setenv("OPENAI_TTS_MODEL", "b")
+    voice.synthesize("hi", 1, tmp_path, "fake")
+    assert len(calls) == 2

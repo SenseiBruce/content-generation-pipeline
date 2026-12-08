@@ -97,3 +97,11 @@ def test_empty_script_is_rejected():
         parse_script("   ")
     with pytest.raises(ValueError):
         parse_script("Visual: only a picture here")
+
+
+def test_json_narration_has_directions_removed():
+    data = {"scenes": [{"narration": "Hello. (pause) [cut to the door] Come in. (SFX: knock)"}]}
+    scene = parse_script(json.dumps(data)).scenes[0]
+    assert scene.narration == "Hello. Come in."
+    assert scene.visual_prompt == "cut to the door"
+    assert scene.sfx == ["knock"]
