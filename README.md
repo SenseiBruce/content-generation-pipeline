@@ -25,6 +25,7 @@ Turn any script (for example one written by ChatGPT) into a finished video with
 AI voiceover, AI visuals, motion and word-highlighted captions:
 
 ```bash
+python3 make_video.py --check                              # confirm ElevenLabs/Kling keys
 python3 make_video.py examples/sample_script.md            # vertical Short
 python3 make_video.py my_script.txt --aspect 16:9 --animate fal
 ```

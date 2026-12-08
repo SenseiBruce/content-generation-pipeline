@@ -218,7 +218,14 @@ def _placeholder(prompt: str, aspect: str, out: Path) -> None:
     img.save(out, "PNG")
 
 
+def _kling_image(prompt: str, aspect: str, out: Path) -> None:
+    from studio import kling
+
+    kling.generate_image(prompt, aspect, out)
+
+
 IMAGE_PROVIDERS: Dict[str, Callable[[str, str, Path], None]] = {
+    "kling": _kling_image,
     "runware": _runware,
     "fal": _fal_image,
     "openai": _openai_image,
@@ -227,6 +234,8 @@ IMAGE_PROVIDERS: Dict[str, Callable[[str, str, Path], None]] = {
     "placeholder": _placeholder,
 }
 _KEYS = [
+    ("kling", "KLING_API_KEY"),
+    ("kling", "KLING_ACCESS_KEY"),
     ("runware", "RUNWARE_API_KEY"),
     ("fal", "FAL_KEY"),
     ("openai", "OPENAI_API_KEY"),
@@ -236,6 +245,7 @@ _KEYS = [
 
 # Env vars that change which model a provider uses; part of the image cache key.
 _MODEL_ENV = {
+    "kling": "KLING_IMAGE_MODEL",
     "runware": "STUDIO_RUNWARE_MODEL",
     "fal": "STUDIO_FAL_IMAGE_MODEL",
     "openai": "OPENAI_IMAGE_MODEL",
@@ -280,6 +290,23 @@ def generate_image(
     raise RuntimeError(f"image generation failed for scene {scene_id}: {last}") from last
 
 
+ANIMATORS = ("kenburns", "kling", "fal")
+
+
+def pick_animator(requested: str) -> str:
+    if requested and requested != "auto":
+        if requested not in ANIMATORS:
+            raise ValueError(f"unknown motion provider '{requested}'; choose {list(ANIMATORS)}")
+        return requested
+    from studio import kling
+
+    if kling.configured():
+        return "kling"
+    if os.getenv("FAL_KEY"):
+        return "fal"
+    return "kenburns"
+
+
 def animate_image(
     image: Path,
     motion_prompt: str,
@@ -287,8 +314,31 @@ def animate_image(
     scene_id: int,
     aspect: str,
     out_dir: Path,
+    provider: str = "fal",
 ) -> Path:
-    """Turn a still into a moving shot with fal.ai image-to-video (Wan 2.2 by default)."""
+    """Turn a still into a moving shot with Kling or fal.ai image-to-video."""
+    if provider == "kling":
+        from studio import kling
+
+        model = os.getenv("KLING_VIDEO_MODEL", kling.DEFAULT_VIDEO_MODEL)
+        seconds = kling.clip_seconds(duration, model)
+        key = short_hash("kling", model, image.name, motion_prompt, seconds)
+        out = out_dir / f"motion_{scene_id:02d}_{key}.mp4"
+        if not (out.exists() and out.stat().st_size > 1000):
+            kling.image_to_video(image, motion_prompt, duration, out)
+        return out
+    return _animate_fal(image, motion_prompt, duration, scene_id, aspect, out_dir)
+
+
+def _animate_fal(
+    image: Path,
+    motion_prompt: str,
+    duration: float,
+    scene_id: int,
+    aspect: str,
+    out_dir: Path,
+) -> Path:
+    """fal.ai image-to-video (Wan 2.2 by default)."""
     model = os.getenv("STUDIO_FAL_VIDEO_MODEL", DEFAULT_FAL_VIDEO_MODEL)
     fps = 16
     # Wan accepts 17-161 frames (~1-10s at 16fps). Longer scenes are slowed or held.

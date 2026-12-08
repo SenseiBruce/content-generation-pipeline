@@ -52,8 +52,8 @@ script.txt ─▶ parse ─▶ art direct ─▶ voice ─┐
 | Parse script into scenes | `studio/parser.py` | rules (labels, tables, prose, JSON) | — |
 | Art direction (style guide + per-scene image & motion prompts) | `studio/director.py` | OpenRouter `gpt-4o` if `OPENROUTER_API_KEY` | rule-based prompts |
 | Voiceover + word timings | `studio/voice.py` | Edge neural voices (free) | ElevenLabs, OpenAI `gpt-4o-mini-tts`, Voicebox/Qwen3-TTS, silent |
-| Images | `studio/visuals.py` | first provider with a key: Runware → fal FLUX → OpenAI `gpt-image-1` → Gemini; else Pollinations (free) | placeholder |
-| Motion | `studio/visuals.py`, `studio/assemble.py` | Ken Burns (local FFmpeg) | fal image-to-video, Wan 2.2 |
+| Images | `studio/visuals.py`, `studio/kling.py` | first provider with a key: Kling → Runware → fal FLUX → OpenAI `gpt-image-1` → Gemini; else Pollinations (free) | placeholder |
+| Motion | `studio/visuals.py`, `studio/kling.py`, `studio/assemble.py` | Kling image-to-video if keyed, else fal (Wan 2.2) if keyed, else Ken Burns (local FFmpeg) | — |
 | Timing & assembly | `studio/assemble.py` | scene = narration + 0.35s; 0.4s crossfades kept in sync | hard cuts |
 | Captions | `studio/captions.py` | ASS, 3 words at a time, spoken word highlighted | SRT for editors |
 | Orchestration & cache | `studio/run.py`, `make_video.py` | | |
@@ -61,6 +61,19 @@ script.txt ─▶ parse ─▶ art direct ─▶ voice ─┐
 Build order followed: models → parser → director → voice → visuals → assembly
 → captions → CLI → offline tests (silent voice + placeholder images render a
 real MP4 in CI).
+
+### Setup for ElevenLabs + Kling
+
+1. `cp .env.template .env`, then fill in `ELEVENLABS_API_KEY`, `KLING_API_KEY`
+   (or `KLING_ACCESS_KEY` + `KLING_SECRET_KEY`) and `OPENROUTER_API_KEY`.
+2. `python3 make_video.py --check`. It makes one free call per service, lists
+   your ElevenLabs voices, and generates nothing. Put the voice id you want in
+   `STUDIO_VOICE` and run the check again until every line says OK.
+
+With those keys set, `auto` picks ElevenLabs for the voice and Kling for both
+the stills and the motion. Kling clips are requested at the scene's length
+(3–15s on Kling 3.0) with Kling's own audio off, because the voice comes from
+ElevenLabs and SFX are added by hand.
 
 ### Running it
 

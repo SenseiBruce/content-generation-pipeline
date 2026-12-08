@@ -3,7 +3,8 @@
 make_video.py — turn one script into a finished AI video.
 
     python3 make_video.py my_script.txt
-    python3 make_video.py my_script.txt --aspect 16:9 --animate fal
+    python3 make_video.py --check                          # confirm keys, make nothing
+    python3 make_video.py my_script.txt --aspect 16:9 --animate kling
     python3 make_video.py my_script.txt --plan-only        # review plan.json first
     python3 make_video.py --from-plan data/videos/<slug>/plan.json
 
@@ -35,6 +36,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Script in, AI video out.")
     p.add_argument("script", nargs="?", help="script file (.txt, .md or .json), or - for stdin")
     p.add_argument("--from-plan", type=Path, help="render an edited plan.json instead of a script")
+    p.add_argument(
+        "--check", action="store_true", help="check keys and providers; generates nothing"
+    )
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
     p.add_argument("--title", default="", help="video title (default: from the script)")
     p.add_argument(
@@ -51,13 +55,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--images",
         default=os.getenv("STUDIO_IMAGES", "auto"),
-        choices=["auto", "runware", "fal", "openai", "gemini", "pollinations", "placeholder"],
+        choices=[
+            "auto",
+            "kling",
+            "runware",
+            "fal",
+            "openai",
+            "gemini",
+            "pollinations",
+            "placeholder",
+        ],
     )
     p.add_argument(
         "--animate",
-        default=os.getenv("STUDIO_ANIMATE", "kenburns"),
-        choices=["kenburns", "fal"],
-        help="kenburns = local zoom/pan on stills; fal = AI image-to-video per scene",
+        default=os.getenv("STUDIO_ANIMATE", "auto"),
+        choices=["auto", "kenburns", "kling", "fal"],
+        help="auto = kling if keyed, else fal, else kenburns (local zoom/pan on stills)",
     )
     p.add_argument("--no-llm", action="store_true", help="skip the LLM art director")
     p.add_argument("--no-captions", action="store_true", help="do not burn captions into final.mp4")
@@ -84,6 +97,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.transition is not None:
         opts.transition = max(args.transition, 0.0)
+
+    if args.check:
+        from studio import doctor
+
+        checks = doctor.run_checks(args.tts, args.images, args.animate)
+        print(doctor.report(checks))
+        return 0 if all(c.ok for c in checks) else 1
 
     if args.from_plan:
         plan = VideoPlan.model_validate(json.loads(args.from_plan.read_text(encoding="utf-8")))

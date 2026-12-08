@@ -204,3 +204,96 @@ def test_image_cache_key_tracks_model(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("STUDIO_FAL_IMAGE_MODEL", "b")
     assert visuals.generate_image("vault", 1, "9:16", tmp_path, "fal") != first
     assert len(calls) == 2
+
+
+def test_kling_jwt_is_valid_hs256():
+    import hashlib
+    import hmac
+
+    from studio import kling
+
+    token = kling.make_jwt("ak", "sk", now=1000)
+    head, body, sig = token.split(".")
+    pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
+    assert json.loads(base64.urlsafe_b64decode(pad(body))) == {"iss": "ak", "exp": 2800, "nbf": 995}
+    expected = hmac.new(b"sk", f"{head}.{body}".encode(), hashlib.sha256).digest()
+    assert base64.urlsafe_b64decode(pad(sig)) == expected
+
+
+def test_kling_image_to_video(monkeypatch, tmp_path: Path):
+    from studio import kling
+
+    monkeypatch.setenv("KLING_API_KEY", "key")
+    monkeypatch.delenv("KLING_VIDEO_MODEL", raising=False)
+    monkeypatch.setattr(kling.time, "sleep", lambda s: None)
+    statuses = iter(["submitted", "processing", "succeeded"])
+    sent = {}
+
+    def fake_post(url, **kwargs):
+        sent["url"], sent["json"], sent["headers"] = url, kwargs["json"], kwargs["headers"]
+        return FakeResponse({"code": 0, "data": {"id": "t1", "status": "submitted"}})
+
+    def fake_get(url, **kwargs):
+        if url.endswith("/tasks"):
+            assert kwargs["params"] == {"task_ids": "t1"}
+            status = next(statuses)
+            outputs = (
+                [{"type": "video", "url": "https://kling/v.mp4"}] if status == "succeeded" else []
+            )
+            return FakeResponse(
+                {"code": 0, "data": [{"id": "t1", "status": status, "outputs": outputs}]}
+            )
+        return FakeResponse(content=b"\x00" * 4000)
+
+    monkeypatch.setattr("pipeline.http_client.post", fake_post)
+    monkeypatch.setattr("pipeline.http_client.get", fake_get)
+    image = tmp_path / "img.png"
+    image.write_bytes(b"\x89PNG" + b"\x00" * 2000)
+    out = visuals.animate_image(image, "slow push in", 7.2, 2, "9:16", tmp_path, "kling")
+    assert out.stat().st_size == 4000
+    assert sent["url"] == "https://api-singapore.klingai.com/image-to-video/kling-3.0"
+    assert sent["headers"]["Authorization"] == "Bearer key"
+    contents = {c["type"]: c for c in sent["json"]["contents"]}
+    assert contents["prompt"]["text"] == "slow push in"
+    assert base64.b64decode(contents["first_frame"]["url"]) == image.read_bytes()
+    assert sent["json"]["settings"]["duration"] == 8
+    assert sent["json"]["settings"]["audio"] == "off"
+    assert kling.clip_seconds(7.2, "kling-2.6") == 10
+    assert kling.clip_seconds(1.0, "kling-3.0") == 3
+
+
+def test_kling_is_preferred_when_keyed(monkeypatch):
+    for key in ("RUNWARE_API_KEY", "FAL_KEY", "KLING_ACCESS_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("KLING_API_KEY", raising=False)
+    assert visuals.pick_animator("auto") == "kenburns"
+    monkeypatch.setenv("RUNWARE_API_KEY", "r")
+    monkeypatch.setenv("KLING_API_KEY", "k")
+    assert visuals.pick_image_provider("auto") == "kling"
+    assert visuals.pick_animator("auto") == "kling"
+
+
+def test_setup_check_reports_bad_elevenlabs_voice(monkeypatch):
+    from studio import doctor
+
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "e")
+    monkeypatch.setenv("STUDIO_VOICE", "missing")
+    monkeypatch.setenv("KLING_API_KEY", "k")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    class R(FakeResponse):
+        status_code = 200
+
+    def fake_get(url, **kwargs):
+        if "elevenlabs" in url:
+            return R({"voices": [{"voice_id": "v1", "name": "Adam"}]})
+        return R({"code": 0, "data": []})
+
+    monkeypatch.setattr("pipeline.http_client.get", fake_get)
+    checks = doctor.run_checks()
+    by_stage = {c.stage: c for c in checks}
+    assert by_stage["voice"].provider == "elevenlabs" and not by_stage["voice"].ok
+    assert "Adam (v1)" in by_stage["voice"].detail
+    assert by_stage["visuals"].ok and by_stage["motion"].provider == "kling"
+    monkeypatch.setenv("STUDIO_VOICE", "v1")
+    assert all(c.ok for c in doctor.run_checks() if c.stage == "voice")

@@ -30,7 +30,7 @@ class Options:
     tts: str = "auto"
     voice: str = ""
     images: str = "auto"
-    animate: str = "kenburns"  # or "fal"
+    animate: str = "auto"  # kenburns | kling | fal; auto = kling, then fal, else kenburns
     use_llm: bool = True
     captions: bool = True
     transition: float = assemble.TRANSITION
@@ -97,8 +97,9 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
 
     tts = voice.pick_provider(opts.tts)
     img = visuals.pick_image_provider(opts.images)
-    providers = {"tts": tts, "images": img, "animate": opts.animate}
-    log.info("Providers: voice=%s images=%s motion=%s", tts, img, opts.animate)
+    animator = visuals.pick_animator(opts.animate)
+    providers = {"tts": tts, "images": img, "animate": animator}
+    log.info("Providers: voice=%s images=%s motion=%s", tts, img, animator)
     n = len(plan.scenes)
 
     # 1. Voiceover and images run in parallel; both are network-bound.
@@ -123,7 +124,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
 
     # 3. Motion: optional image-to-video, falling back to Ken Burns per scene.
     motion: List[Optional[Path]] = [None] * n
-    if opts.animate == "fal":
+    if animator != "kenburns":
         with ThreadPoolExecutor(max_workers=3) as pool:
             jobs = {
                 i: pool.submit(
@@ -134,6 +135,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                     plan.scenes[i].id,
                     plan.aspect_ratio,
                     assets,
+                    animator,
                 )
                 for i in range(n)
             }
