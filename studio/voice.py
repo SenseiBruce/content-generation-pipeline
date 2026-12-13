@@ -45,6 +45,11 @@ def _clean_for_speech(text: str) -> str:
     return re.sub(r"\s{2,}", " ", text).strip()
 
 
+def spoken_text(text: str) -> str:
+    """The narration as it is sent to the voice provider (what TTS is billed on)."""
+    return _clean_for_speech(text)
+
+
 def estimate_word_timings(text: str, duration: float, lead: float = 0.05) -> List[WordTiming]:
     """Spread words over ``duration`` in proportion to their length."""
     words = text.split()

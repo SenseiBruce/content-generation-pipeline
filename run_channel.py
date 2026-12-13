@@ -38,7 +38,7 @@ from agents import publisher
 from channels import CHANNELS, get_channel, scriptwriter, topics, video_studio
 from channels.base import Channel
 from channels.topics import Topic
-from studio import director, voice
+from studio import costs, director, voice
 from studio.run import Options, render, save_plan
 
 
@@ -59,6 +59,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--no-llm", action="store_true", help="no LLM: template script, rule-based prompts"
     )
     p.add_argument("--out", type=Path, help="output root (default: data/channels/<key>/videos)")
+    p.add_argument(
+        "--max-cost",
+        type=float,
+        default=None,
+        help="USD limit; stop before rendering if the estimate is higher (env STUDIO_MAX_COST)",
+    )
     p.add_argument(
         "--upload", action="store_true", help="upload to the channel's YouTube after rendering"
     )
@@ -228,12 +234,20 @@ def main(argv: list[str] | None = None) -> int:
         images=args.images,
         animate=args.animate,
         use_llm=use_llm,
+        max_cost=args.max_cost,
     )
-    result = render(plan, folder, opts)
+    try:
+        result = render(plan, folder, opts)
+    except costs.BudgetExceeded as exc:
+        print(f"Not rendered: {exc}", file=sys.stderr)
+        return 3
     topics.record_used(channel, topic, video=str(result.final))
     print(f"\nFinal video: {result.final}")
     print(f"Metadata:    {folder / 'metadata.json'}")
     print(f"Length: {result.duration:.1f}s, {len(result.plan.scenes)} scenes")
+    spent = getattr(result, "cost", None)
+    if spent:
+        print(costs.format_line(spent))
     if args.upload:
         return publish_folder(channel, folder)
     return 0

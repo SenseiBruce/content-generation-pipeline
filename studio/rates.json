@@ -1,0 +1,28 @@
+{
+  "_about": "Prices in USD used to estimate what each video costs. Checked 2026-12-13 against each provider's own pricing page unless the note says otherwise. Point STUDIO_RATES at a JSON file in this shape to override any entry. A price of null means unknown: those items are listed as unpriced instead of guessed.",
+  "voice": {
+    "edge": {"unit": "1k_chars", "price": 0.0, "note": "free"},
+    "silent": {"unit": "1k_chars", "price": 0.0},
+    "voicebox": {"unit": "1k_chars", "price": 0.0, "note": "runs on your own machine"},
+    "elevenlabs": {"unit": "1k_chars", "price": 0.08, "note": "Multilingual v2/v3 API price"},
+    "elevenlabs-flash": {"unit": "1k_chars", "price": 0.04, "note": "Flash and Turbo models"},
+    "openai": {"unit": "minute", "price": 0.015, "note": "gpt-4o-mini-tts; OpenAI bills audio tokens, this per-minute figure is a widely reported estimate"}
+  },
+  "images": {
+    "pollinations": {"unit": "image", "price": 0.0, "note": "free"},
+    "placeholder": {"unit": "image", "price": 0.0},
+    "runware": {"unit": "image", "price": 0.006, "note": "FLUX.1 dev; Runware's example runs cost $0.004 to $0.008"},
+    "fal": {"unit": "megapixel", "price": 0.025, "note": "FLUX.1 dev, billed per megapixel rounded up"},
+    "openai": {"unit": "image", "price": 0.063, "note": "gpt-image-1 medium quality at 1024x1536"},
+    "gemini": {"unit": "image", "price": 0.039, "note": "gemini-2.5-flash-image: about 1,290 output tokens at $30 per million"},
+    "kling": {"unit": "image", "price": null, "note": "no published API price found; set yours in STUDIO_RATES"}
+  },
+  "motion": {
+    "kenburns": {"unit": "second", "price": 0.0, "note": "local zoom and pan"},
+    "fal-720p": {"unit": "second", "price": 0.08, "note": "Wan 2.2 A14B image-to-video, 16 frames per billed second"},
+    "fal-480p": {"unit": "second", "price": 0.04, "note": "Wan 2.2 A14B image-to-video"},
+    "kling-720p": {"unit": "second", "price": 0.084, "note": "Kling 3.0, audio off"},
+    "kling-1080p": {"unit": "second", "price": 0.112, "note": "Kling 3.0, audio off"},
+    "kling-4k": {"unit": "second", "price": 0.42, "note": "Kling 3.0"}
+  }
+}
