@@ -95,9 +95,7 @@ def _abort(reason: str, summary: dict) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Main pipeline
 # ─────────────────────────────────────────────────────────────────────────────
-def run_pipeline(dry_run: bool = False) -> None:
-def run_pipeline(max_stories: int | None = None) -> None:
-def run_pipeline() -> None:
+def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
     run_id = uuid.uuid4().hex[:12]
     log.info(
         "Capital Architects pipeline starting — %s",
@@ -321,9 +319,7 @@ if __name__ == "__main__":
         action="store_true",
         help="Produce videos locally but skip YouTube upload and seen-story marking",
     )
-    args = parser.parse_args()
-    try:
-        run_pipeline(dry_run=args.dry_run)
+    parser.add_argument(
         "--max-stories",
         type=int,
         default=None,
@@ -334,9 +330,7 @@ if __name__ == "__main__":
     if args.max_stories is not None and args.max_stories < 1:
         parser.error("--max-stories must be >= 1")
     try:
-        run_pipeline(max_stories=args.max_stories)
-    try:
-        run_pipeline()
+        run_pipeline(dry_run=args.dry_run, max_stories=args.max_stories)
     except KeyboardInterrupt:
         log.warning("Pipeline interrupted by user.")
         sys.exit(0)
