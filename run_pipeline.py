@@ -13,6 +13,7 @@ Orchestrates the following agent sequence:
   5. Imager        → Generate scene images (Runware API)
   6. Voicer        → Synthesize TTS audio (Coqui local / gTTS fallback)
   7. Stitcher      → Assemble final MP4 (FFmpeg)
+  7b. Thumbnailer  → Title thumbnail from the hook image (Gemini design or local)
   8. Publisher     → Upload & schedule to YouTube at India traffic peaks
 
 Security:
@@ -44,6 +45,7 @@ from agents.prioritizer import prioritize
 from agents.publisher import upload_video
 from agents.scriptwriter import generate_all
 from agents.stitcher import stitch_video
+from agents.thumbnailer import make_for_script
 from agents.voicer import synthesize_all
 from agents.watchtower import fetch_all_news
 from pipeline.alerts import notify_failure
@@ -244,6 +246,10 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
 
         summary["videos_produced"] += 1
 
+        # ── STAGE 7b: Thumbnail (optional; never blocks the upload) ────────
+        log.info("Stage 7b: Thumbnail", extra=extra_fields("thumbnailer", run_id))
+        thumbnail_path = make_for_script(script, image_map, Path(final_video_path))
+
         if dry_run:
             log.info(
                 "Dry run: skipping YouTube upload. Video saved locally at: %s",
@@ -258,7 +264,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
             break
 
         log.info("Stage 8: Publisher", extra=extra_fields("publisher", run_id))
-        video_id = upload_video(final_video_path, script)
+        video_id = upload_video(final_video_path, script, thumbnail_path)
         if video_id:
             log.info("✅ Video live: https://youtu.be/%s", video_id)
             summary["videos_uploaded"] += 1

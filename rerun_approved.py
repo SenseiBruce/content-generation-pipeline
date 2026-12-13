@@ -74,6 +74,7 @@ def rerun(target: str, should_upload: bool = False) -> None:
     from agents.imager import generate_images
     from agents.publisher import upload_video
     from agents.stitcher import stitch_video
+    from agents.thumbnailer import make_for_script
     from agents.voicer import synthesize_all
     from pipeline.logger import get_logger
 
@@ -103,9 +104,10 @@ def rerun(target: str, should_upload: bool = False) -> None:
 
     if final_video_path:
         log.info("✅ Video rendered: %s", final_video_path)
+        thumbnail_path = make_for_script(script, image_map, Path(final_video_path))
 
         if should_upload:
-            video_id = upload_video(final_video_path, script)
+            video_id = upload_video(final_video_path, script, thumbnail_path)
             if video_id:
                 log.info("✅ Successfully uploaded: https://youtu.be/%s", video_id)
                 archive_dir = PROJECT_ROOT / "data" / "archive"

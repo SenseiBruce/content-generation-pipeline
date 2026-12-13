@@ -175,13 +175,40 @@ def _video_id_from_upload_response(response: dict) -> str:
     return YouTubeUploadResponse.model_validate(response).id
 
 
-def upload_video(video_path: Path, script: dict) -> Optional[str]:
+def set_thumbnail(youtube, video_id: str, thumbnail_path: Path) -> bool:
+    """
+    Attach a custom thumbnail to an uploaded video.
+
+    YouTube only allows custom thumbnails on verified channels, so a refusal is
+    logged and ignored: the video itself is already uploaded.
+    """
+    if not Path(thumbnail_path).exists():
+        log.warning("Thumbnail %s not found; leaving YouTube's default.", thumbnail_path)
+        return False
+    try:
+        from googleapiclient.http import MediaFileUpload
+
+        youtube.thumbnails().set(
+            videoId=video_id,
+            media_body=MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg"),
+        ).execute()
+    except Exception as exc:  # noqa: BLE001 - never fail an upload over its thumbnail
+        log.warning("Could not set thumbnail for %s: %s", video_id, exc)
+        return False
+    log.info("Thumbnail set for %s", video_id)
+    return True
+
+
+def upload_video(
+    video_path: Path, script: dict, thumbnail_path: Optional[Path] = None
+) -> Optional[str]:
     """
     Upload a finished video to the Capital Architects YouTube channel.
 
     Args:
         video_path: Path to the final MP4 file.
         script:     Approved script dict (provides title, description, tags).
+        thumbnail_path: Optional custom thumbnail, set after the upload succeeds.
 
     Returns:
         YouTube video ID string on success, None on failure.
@@ -251,6 +278,8 @@ def upload_video(video_path: Path, script: dict) -> Optional[str]:
 
         video_id = _video_id_from_upload_response(response)
         log.info("✅ Uploaded: https://youtu.be/%s (scheduled %s)", video_id, ist_display)
+        if thumbnail_path is not None:
+            set_thumbnail(youtube, video_id, thumbnail_path)
 
     except HttpError as e:
         log.error("Upload failed for '%s': %s", project_name, e)

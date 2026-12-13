@@ -10,7 +10,8 @@ make_video.py — turn one script into a finished AI video.
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
 Outputs land in data/videos/<slug>/: final.mp4, clean.mp4 (no captions, for
-adding sound effects in an editor), voiceover.wav, captions.srt, timeline.json.
+adding sound effects in an editor), voiceover.wav, captions.srt, timeline.json
+and thumbnail.jpg.
 """
 
 from __future__ import annotations
@@ -74,6 +75,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--no-llm", action="store_true", help="skip the LLM art director")
     p.add_argument("--no-captions", action="store_true", help="do not burn captions into final.mp4")
+    p.add_argument("--no-thumbnail", action="store_true", help="do not write thumbnail.jpg")
+    p.add_argument("--cta", default="", help='call-to-action badge on the thumbnail, e.g. "New"')
     p.add_argument(
         "--transition", type=float, default=None, help="crossfade seconds (0 = hard cuts)"
     )
@@ -94,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
         captions=not args.no_captions,
         music=args.music,
         music_volume=args.music_volume,
+        thumbnail=not args.no_thumbnail,
+        cta=args.cta,
     )
     if args.transition is not None:
         opts.transition = max(args.transition, 0.0)
@@ -134,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nFinal video:     {result.final}")
     print(f"Without captions: {result.clean}")
     print(f"Timeline + SFX:  {result.timeline}")
+    if result.thumbnail:
+        print(f"Thumbnail:       {result.thumbnail}")
     print(
         f"Length: {result.duration:.1f}s, {len(result.plan.scenes)} scenes, "
         f"providers {result.providers}"

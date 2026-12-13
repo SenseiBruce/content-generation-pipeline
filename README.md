@@ -31,10 +31,15 @@ python3 make_video.py my_script.txt --aspect 16:9 --animate fal
 ```
 
 It writes `final.mp4`, a caption-free `clean.mp4` for adding sound effects in
-an editor, `voiceover.wav`, `captions.srt` and a `timeline.json` with the
-script's SFX cues to `data/videos/<slug>/`. Works with no API keys (free Edge
+an editor, `voiceover.wav`, `captions.srt`, a `timeline.json` with the
+script's SFX cues and a `thumbnail.jpg` to `data/videos/<slug>/`. Works with no API keys (free Edge
 voices + Pollinations images); add keys in `.env` for better providers. Full
 details, provider list and design notes: [docs/script-to-video.md](docs/script-to-video.md).
+
+Thumbnails: every video gets a title thumbnail from its hook image, designed by
+Gemini when `GEMINI_API_KEY` is set. Make one by hand with
+`python3 -m studio.thumbnail frame.png "Title" --out thumb.jpg`. See
+[docs/thumbnails.md](docs/thumbnails.md).
 
 ---
 
