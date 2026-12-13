@@ -16,10 +16,12 @@ from typing import Any, Dict, List, Optional
 
 from channels import llm
 from channels.base import Channel
+from pipeline import http_client
 
 log = logging.getLogger(__name__)
 
 TRENDS_RSS = "https://trends.google.com/trending/rss?geo={geo}"
+TRENDS_TIMEOUT = 10  # seconds; a slow feed must not hold up the fallback
 
 PICK_PROMPT = """You choose the next video for a short-form channel.
 Channel: {name}. Niche: {niche}. Audience: {audience}.
@@ -49,7 +51,9 @@ def fetch_trends(geo: str, limit: int = 15) -> List[str]:
     except ImportError:  # pragma: no cover - listed in requirements
         return []
     try:
-        feed = feedparser.parse(TRENDS_RSS.format(geo=geo))
+        resp = http_client.get(TRENDS_RSS.format(geo=geo), timeout=TRENDS_TIMEOUT)
+        resp.raise_for_status()
+        feed = feedparser.parse(resp.content)
     except Exception as exc:  # noqa: BLE001 - network or parse errors
         log.warning("Could not read Google Trends: %s", exc)
         return []

@@ -1,6 +1,8 @@
 """Second-channel support: registry, video-studio import, topics, script writer, CLI."""
 
 import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -161,6 +163,37 @@ def test_summarize_vault(tmp_path):
     assert rows["bad.json"]["valid"] is False
     report = run_channel.vault_report(tmp_path)
     assert "1 of 2 scripts" in report
+
+
+def test_fetch_trends_uses_bounded_request(monkeypatch):
+    calls = {}
+
+    class Resp:
+        content = b"<rss/>"
+
+        def raise_for_status(self):
+            return None
+
+    def fake_get(url, **kwargs):
+        calls["url"], calls["timeout"] = url, kwargs.get("timeout")
+        return Resp()
+
+    fake_feedparser = types.SimpleNamespace(
+        parse=lambda data: types.SimpleNamespace(
+            entries=[{"title": "Super Bowl"}, {"title": " "}, {"title": "Weather"}]
+        )
+    )
+    monkeypatch.setitem(sys.modules, "feedparser", fake_feedparser)
+    monkeypatch.setattr(topics.http_client, "get", fake_get)
+    assert topics.fetch_trends("US") == ["Super Bowl", "Weather"]
+    assert calls["url"].endswith("geo=US")
+    assert calls["timeout"] == topics.TRENDS_TIMEOUT
+
+    def timeout(url, **kwargs):
+        raise TimeoutError("stalled")
+
+    monkeypatch.setattr(topics.http_client, "get", timeout)
+    assert topics.fetch_trends("US") == []
 
 
 def test_topic_state_rotation(tmp_root):
