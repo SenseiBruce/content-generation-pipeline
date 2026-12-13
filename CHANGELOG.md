@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Thumbnail stage (`studio/thumbnail.py`, ported from IntelliThumb in the Google-AI-Studio repo): Gemini designs the look (colours, outline, filters, CTA) when `GEMINI_API_KEY` is set, otherwise a local design is used; the title is drawn on the hook scene's image in its calmest third. `make_video.py` writes `thumbnail.jpg` (`--no-thumbnail`, `--cta`), and `run_pipeline.py` / `rerun_approved.py` make `<video>_thumbnail.jpg` and set it on YouTube after upload (a refusal, such as an unverified channel, only logs). See `docs/thumbnails.md`.
 - `make_video.py` + `studio/`: script-to-video pipeline (ElevenLabs voice, Kling images and image-to-video, `--check` setup test). Paste a ChatGPT script, get `final.mp4` (word-highlighted captions), `clean.mp4` (no captions, for adding SFX), `voiceover.wav`, `captions.srt` and `timeline.json` with SFX cues. Pluggable voice (Edge, ElevenLabs, OpenAI, Voicebox), images (Runware, fal, OpenAI, Gemini, Pollinations) and motion (Ken Burns or fal image-to-video). See `docs/script-to-video.md`.
 - `scripts/count_winning_keywords.py` prints how many `winning_keywords` are in `data/analytics_feedback.json`
 - `--dry-run` produces videos locally and skips YouTube upload (and does not mark stories as seen)

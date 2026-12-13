@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from pipeline.logger import get_logger
-from studio import assemble, captions, director, visuals, voice
+from studio import assemble, captions, director, thumbnail, visuals, voice
 from studio.models import SceneAudio, SceneTiming, VideoPlan
 from studio.parser import parse_script
 
@@ -37,6 +37,8 @@ class Options:
     music: Optional[Path] = None
     music_volume: float = 0.12
     workers: int = 4
+    thumbnail: bool = True  # write thumbnail.jpg from the first scene's image
+    cta: str = ""  # optional call-to-action badge on the thumbnail
 
 
 @dataclass
@@ -48,6 +50,7 @@ class Result:
     timeline: Path
     duration: float
     providers: Dict[str, str] = field(default_factory=dict)
+    thumbnail: Optional[Path] = None
 
 
 def plan_from_script(
@@ -209,10 +212,27 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
         ),
         encoding="utf-8",
     )
+    thumb = _make_thumbnail(plan, images[0], folder, opts) if opts.thumbnail else None
     log.info(
         "Done in %.0fs: %s (%.1fs video, %d scenes)", time.monotonic() - started, final, total, n
     )
-    return Result(folder, plan, final, clean, timeline, total, providers)
+    return Result(folder, plan, final, clean, timeline, total, providers, thumb)
+
+
+def _make_thumbnail(plan: VideoPlan, image: Path, folder: Path, opts: Options) -> Optional[Path]:
+    """Thumbnail from the hook scene's still. A failure here never fails the video."""
+    try:
+        return thumbnail.make_thumbnail(
+            image,
+            plan.title,
+            folder / "thumbnail.jpg",
+            aspect=plan.aspect_ratio,
+            cta_text=opts.cta,
+            use_ai=opts.use_llm,
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Thumbnail failed (%s); the video is unaffected.", exc)
+        return None
 
 
 def make_video(

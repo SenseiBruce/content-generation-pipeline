@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from PIL import Image
+
 import run_pipeline
 from pipeline import metrics, state
 from tests.helpers import make_valid_script
@@ -29,8 +31,12 @@ def test_run_pipeline_success_records_summary(monkeypatch, tmp_path: Path):
     script = make_valid_script()
     scenes = script["scenes"]
     image_map = {scene["id"]: tmp_path / f"img_{scene['id']}.png" for scene in scenes}
+    for path in image_map.values():
+        Image.new("RGB", (540, 960), (20, 60, 120)).save(path)
     audio_map = {scene["id"]: tmp_path / f"aud_{scene['id']}.wav" for scene in scenes}
     story = {"hash": "abc123", "title": "RBI repo rate hike", "link": "https://example.com/rbi"}
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    uploads: list = []
 
     monkeypatch.setattr(run_pipeline, "fetch_all_news", lambda: [story])
     monkeypatch.setattr(run_pipeline, "prioritize", lambda stories: stories)
@@ -41,10 +47,17 @@ def test_run_pipeline_success_records_summary(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
         run_pipeline, "stitch_video", lambda s, images, audio: tmp_path / "final.mp4"
     )
-    monkeypatch.setattr(run_pipeline, "upload_video", lambda path, s: "ytid123")
+    monkeypatch.setattr(
+        run_pipeline,
+        "upload_video",
+        lambda path, s, thumb=None: uploads.append(thumb) or "ytid123",
+    )
     monkeypatch.setattr(run_pipeline, "pull_and_analyze", lambda: True)
 
     run_pipeline.run_pipeline()
+
+    assert uploads == [tmp_path / "final_thumbnail.jpg"]
+    assert (tmp_path / "final_thumbnail.jpg").exists()
 
     summary = _last_run(state_file)
     assert summary["status"] == "success"
@@ -118,7 +131,7 @@ def test_run_pipeline_max_stories_caps_production(monkeypatch, tmp_path: Path):
         "stitch_video",
         lambda s, images, audio: produced.append(s["project_name"]) or (tmp_path / "final.mp4"),
     )
-    monkeypatch.setattr(run_pipeline, "upload_video", lambda path, s: "ytid123")
+    monkeypatch.setattr(run_pipeline, "upload_video", lambda path, s, thumb=None: "ytid123")
     monkeypatch.setattr(run_pipeline, "pull_and_analyze", lambda: True)
 
     run_pipeline.run_pipeline(max_stories=1)

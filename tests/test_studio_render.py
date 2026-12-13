@@ -56,6 +56,8 @@ def test_make_video_end_to_end(tmp_path: Path, monkeypatch):
         "captions.srt",
         "captions.ass",
         "plan.json",
+        "thumbnail.jpg",
+        "thumbnail.json",
     ):
         assert (folder / name).exists(), name
 
@@ -77,8 +79,10 @@ def test_make_video_end_to_end(tmp_path: Path, monkeypatch):
     plan_path.write_text(json.dumps(plan))
     argv = ["--from-plan", str(plan_path), "--tts", "silent", "--images", "placeholder"]
     argv += ["--no-llm", "--transition", "0"]
+    argv += ["--no-thumbnail"]
     assert make_video.main(argv) == 0
     assert (plan_path.parent / "final.mp4").exists()
+    assert not (plan_path.parent / "thumbnail.jpg").exists()
 
 
 def test_ai_motion_clips_are_fitted_to_scene_length(tmp_path: Path, monkeypatch):

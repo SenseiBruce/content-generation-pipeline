@@ -60,6 +60,8 @@ ignore = ["E402"]
 # Long LLM prompt text and the ASS subtitle header are kept verbatim.
 "studio/director.py" = ["E501"]
 "studio/captions.py" = ["E501"]
+# IntelliThumb's design prompt is kept verbatim.
+"studio/thumbnail.py" = ["E501"]
 
 [tool.coverage.run]
 source = ["agents", "pipeline", "studio"]
