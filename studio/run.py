@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from pipeline.logger import get_logger
-from studio import assemble, captions, costs, director, thumbnail, visuals, voice
+from studio import assemble, captions, costs, director, script_check, thumbnail, visuals, voice
 from studio.models import SceneAudio, SceneTiming, VideoPlan
 from studio.parser import parse_script
 
@@ -126,6 +126,9 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     work.mkdir(parents=True, exist_ok=True)
     save_plan(plan, folder)
 
+    for finding in script_check.review(plan):
+        if finding.level == "warn":
+            log.warning("Script check: %s", finding)
     tts = voice.pick_provider(opts.tts)
     img = visuals.pick_image_provider(opts.images)
     animator = visuals.pick_animator(opts.animate)

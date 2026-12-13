@@ -62,6 +62,21 @@ Build order followed: models → parser → director → voice → visuals → a
 → captions → CLI → offline tests (silent voice + placeholder images render a
 real MP4 in CI).
 
+### Checking a script first (free)
+
+```bash
+python3 make_video.py my_script.txt --review
+```
+
+Prints the estimated length (about 2.6 spoken words a second) and flags what
+tends to cost views on Shorts: a vertical video likely to run past 60 seconds
+(or past 3 minutes, when YouTube stops counting it as a Short), an opening
+line that takes more than about 4 seconds to say, a scene that keeps one
+picture up for more than about 12 seconds, a scene that flashes by, repeated
+narration, and a missing or over-long title. Nothing is generated and no key is
+needed. `--plan-only` and `--estimate` print the same check, and a render logs
+its warnings before it starts. `STUDIO_WORDS_PER_SECOND` changes the pace.
+
 ### Setup for ElevenLabs + Kling
 
 1. `cp .env.template .env`, then fill in `ELEVENLABS_API_KEY`, `KLING_API_KEY`
