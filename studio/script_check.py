@@ -90,7 +90,7 @@ def review(plan: VideoPlan) -> List[Finding]:
         out.append(
             Finding(
                 "warn",
-                f"the opening line takes about {hook_time:.0f}s to say "
+                f"the opening line takes about {hook_time:.1f}s to say "
                 f"({words(hook.narration)} words); most viewers decide in the first 2-3s",
                 hook.id,
             )

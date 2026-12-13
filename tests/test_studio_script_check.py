@@ -39,7 +39,7 @@ def test_long_short_and_shorts_limit():
 def test_slow_hook_long_scene_flash_and_duplicates():
     plan = _plan(_words(16), _words(40), "Yes.", "Gold is up.", "gold is UP!")
     found = {(f.scene, f.level): f.message for f in script_check.review(plan)}
-    assert "opening line takes about 6s" in found[(1, "warn")]
+    assert "opening line takes about 6.2s" in found[(1, "warn")]
     assert "splitting it into two scenes" in found[(2, "warn")]
     assert "may flash by" in found[(3, "info")]
     assert found[(5, "warn")] == "same narration as scene 4"
