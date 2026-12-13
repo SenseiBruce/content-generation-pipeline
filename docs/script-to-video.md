@@ -94,6 +94,21 @@ Output in `data/videos/<slug>/`:
 * `timeline.json`: each scene's start/end, plus `sfx_cues` from the script's SFX lines
 * `plan.json`: the editable plan; re-running regenerates only changed scenes
 
+### Sound level
+
+Every render brings the soundtrack to -14 LUFS with peaks under -1.5 dB, the
+level YouTube plays videos at, so a quiet voice no longer sounds weak next to
+other Shorts and a loud one isn't turned down and flattened. It is a two-pass
+`loudnorm`, so the level is changed evenly rather than squeezed. With
+`--music`, the music dips about 12 dB while the voice speaks and comes back up
+in the pauses. `timeline.json` records the target and what was measured under
+`loudness`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `STUDIO_LOUDNESS` | `-14` | target in LUFS; `off` leaves the level as it is |
+| `STUDIO_MUSIC_DUCK` | `1` | `0` keeps the music at one level under the voice |
+
 ### Next steps (not built yet)
 
 * AI background music (e.g. ElevenLabs Music or an open model) instead of `--music file`.

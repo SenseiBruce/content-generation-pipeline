@@ -9,19 +9,31 @@ with the voice. Outputs:
 * ``clean.mp4``    same cut without captions, for adding SFX in an editor
 * ``voiceover.wav``, ``captions.srt``, ``captions.ass``
 * ``timeline.json`` scene start/end times and the script's SFX notes
+
+The soundtrack is brought to YouTube's loudness (-14 LUFS, true peak -1.5 dB)
+in two passes, so every video plays at the same volume as the rest of the
+feed. Background music ducks under the voice and comes back up in the pauses.
+``STUDIO_LOUDNESS`` sets another target (``off`` to skip), and
+``STUDIO_MUSIC_DUCK=0`` keeps the music at a flat level.
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from studio.media import concat_file, probe_duration, run_ffmpeg
+from studio.media import concat_file, measure_loudness, probe_duration, run_ffmpeg
 
 FPS = 30
 GAP = float(os.getenv("STUDIO_SCENE_GAP", "0.35"))
 TRANSITION = float(os.getenv("STUDIO_TRANSITION_SECONDS", "0.4"))
+LOUDNESS_TARGET = -14.0  # LUFS; YouTube turns louder uploads down to this
+TRUE_PEAK = -1.5
+LOUDNESS_RANGE = 11.0
+DUCK = (
+    "sidechaincompress=threshold=0.005:ratio=8:attack=20:release=400"  # about -12 dB under speech
+)
 ENCODE = ["-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p"]
 
 # Alternating camera moves for stills. Expressions use the output frame number
@@ -132,35 +144,101 @@ def build_voiceover(
     return out
 
 
+def loudness_target() -> Optional[float]:
+    """Target in LUFS from ``STUDIO_LOUDNESS``; None turns normalising off."""
+    raw = os.getenv("STUDIO_LOUDNESS", "").strip().lower()
+    if not raw:
+        return LOUDNESS_TARGET
+    if raw in ("off", "none", "no", "false"):
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return LOUDNESS_TARGET
+    return min(max(value, -31.0), -5.0)  # the range loudnorm accepts, kept sane
+
+
+def duck_music() -> bool:
+    return os.getenv("STUDIO_MUSIC_DUCK", "1").strip().lower() not in ("0", "off", "no", "false")
+
+
+def mix_audio(
+    voice: Path, out: Path, music: Optional[Path] = None, music_volume: float = 0.12
+) -> Path:
+    """Voice plus optional looping music (faded out, ducked under the voice) as WAV."""
+    total = probe_duration(voice)
+    if not music:
+        run_ffmpeg(["-i", str(voice), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out)])
+        return out
+    fade_at = max(total - 2.0, 0)
+    bed = f"[1:a]volume={music_volume},afade=t=out:st={fade_at:.2f}:d=2,aresample=48000"
+    if duck_music():
+        graph = (
+            "[0:a]aresample=48000,asplit=2[v][key];"
+            f"{bed}[m0];[m0][key]{DUCK}[m];"
+            "[v][m]amix=inputs=2:duration=first:normalize=0[a]"
+        )
+    else:
+        graph = (
+            f"[0:a]aresample=48000[v];{bed}[m];[v][m]amix=inputs=2:duration=first:normalize=0[a]"
+        )
+    run_ffmpeg(
+        ["-i", str(voice), "-stream_loop", "-1", "-i", str(music)]
+        + ["-filter_complex", graph, "-map", "[a]", "-ac", "2"]
+        + ["-c:a", "pcm_s16le", "-t", f"{total:.3f}", str(out)]
+    )
+    return out
+
+
+def loudnorm_filter(measured: Dict[str, float], target: float) -> str:
+    """Second loudnorm pass, using the first pass's numbers (linear, no pumping)."""
+    return (
+        f"loudnorm=I={target}:TP={TRUE_PEAK}:LRA={LOUDNESS_RANGE}"
+        f":measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
+        f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
+        f":offset={measured['target_offset']}:linear=true,aresample=48000"
+    )
+
+
 def mux(
     video: Path,
     voice: Path,
     out: Path,
     music: Optional[Path] = None,
     music_volume: float = 0.12,
+    report: Optional[Dict[str, Any]] = None,
 ) -> Path:
+    """Picture + mixed soundtrack, normalised to the loudness target.
+
+    ``report``, when given, is filled with the target and what was measured.
+    """
     total = probe_duration(voice)
-    if music:
-        fade_at = max(total - 2.0, 0)
-        run_ffmpeg(
-            ["-i", str(video), "-i", str(voice), "-stream_loop", "-1", "-i", str(music)]
-            + [
-                "-filter_complex",
-                f"[2:a]volume={music_volume},afade=t=out:st={fade_at:.2f}:d=2,aresample=48000[m];"
-                "[1:a][m]amix=inputs=2:duration=first:normalize=0[a]",
-                "-map",
-                "0:v",
-                "-map",
-                "[a]",
-            ]
-            + ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}"]
-            + ["-movflags", "+faststart", str(out)]
+    mixed = out.with_name(f".{out.stem}_mix.wav")
+    try:
+        mix_audio(voice, mixed, music, music_volume)
+        target = loudness_target()
+        measured = (
+            measure_loudness(mixed, target, TRUE_PEAK, LOUDNESS_RANGE)
+            if target is not None
+            else None
         )
-    else:
+        audio_filter = ["-af", loudnorm_filter(measured, target)] if measured and target else []
         run_ffmpeg(
-            ["-i", str(video), "-i", str(voice), "-map", "0:v", "-map", "1:a"]
-            + ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}"]
-            + ["-movflags", "+faststart", str(out)]
+            ["-i", str(video), "-i", str(mixed), "-map", "0:v", "-map", "1:a"]
+            + audio_filter
+            + ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+            + ["-t", f"{total:.3f}", "-movflags", "+faststart", str(out)]
+        )
+    finally:
+        mixed.unlink(missing_ok=True)
+    if report is not None:
+        report.update(
+            {
+                "target_lufs": target,
+                "measured_lufs": measured["input_i"] if measured else None,
+                "normalized": bool(audio_filter),
+                "music_ducked": bool(music) and duck_music(),
+            }
         )
     return out
 
