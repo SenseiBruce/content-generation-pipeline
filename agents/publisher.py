@@ -9,12 +9,16 @@ Slot collision detection: checks existing scheduled videos before assigning.
 Looks up to LOOKAHEAD_DAYS ahead to find an open slot.
 
 Authentication: uses youtube_token.json (OAuth2 offline credentials).
+
+Other channels (run_channel.py) upload with their own token through
+upload_channel_video(), at their own publish slots in their audience's time zone.
 """
 
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional, Sequence, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 from pydantic import ValidationError
@@ -42,6 +46,8 @@ PREFERRED_SLOTS_IST = [
     (21, 0),  # 9:00 PM IST
 ]
 
+IST = "Asia/Kolkata"
+
 # How many days ahead to search for an open slot
 LOOKAHEAD_DAYS = 4
 
@@ -61,10 +67,10 @@ DEFAULT_TAGS = [
 ]
 
 
-def _get_youtube_client():
+def _get_youtube_client(token_file: Path = TOKEN_FILE):
     """
     Build and return an authenticated YouTube API client.
-    Requires youtube_token.json to already exist (run auth_youtube.py first).
+    Requires the token file to already exist (run auth_youtube.py first).
     """
     try:
         from google.oauth2.credentials import Credentials
@@ -75,12 +81,12 @@ def _get_youtube_client():
             "Run: pip install google-api-python-client google-auth-oauthlib"
         )
 
-    if not TOKEN_FILE.exists():
+    if not token_file.exists():
         raise RuntimeError(
-            f"YouTube token not found at {TOKEN_FILE}. " "Run auth_youtube.py to authenticate."
+            f"YouTube token not found at {token_file}. Run auth_youtube.py to authenticate."
         )
 
-    creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+    creds = Credentials.from_authorized_user_file(str(token_file), SCOPES)
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 
@@ -92,6 +98,31 @@ def _ist_slot_to_utc(date: datetime, hour: int, minute: int) -> datetime:
     ist_dt = date.replace(hour=hour, minute=minute, second=0, microsecond=0)
     utc_dt = ist_dt - timedelta(hours=5, minutes=30)
     return utc_dt.replace(tzinfo=timezone.utc)
+
+
+def slot_to_utc(date: datetime, hour: int, minute: int, tz: str = IST) -> datetime:
+    """A wall-clock time on ``date`` in time zone ``tz`` (daylight saving included), in UTC."""
+    try:
+        zone = ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        log.warning("Unknown time zone '%s'; treating publish slots as UTC.", tz)
+        zone = ZoneInfo("UTC")
+    local = datetime(date.year, date.month, date.day, hour, minute, tzinfo=zone)
+    return local.astimezone(timezone.utc)
+
+
+def parse_slots(slots: Sequence[str]) -> list[Tuple[int, int]]:
+    """``["12:00", "19:30"]`` -> ``[(12, 0), (19, 30)]``; malformed entries are skipped."""
+    parsed: list[Tuple[int, int]] = []
+    for slot in slots:
+        try:
+            hour, minute = (int(part) for part in str(slot).split(":", 1))
+        except ValueError:
+            log.warning("Ignoring publish slot '%s' (expected HH:MM)", slot)
+            continue
+        if 0 <= hour < 24 and 0 <= minute < 60:
+            parsed.append((hour, minute))
+    return sorted(parsed)
 
 
 def _fetch_occupied_slots(youtube) -> set[datetime]:
@@ -129,9 +160,15 @@ def _fetch_occupied_slots(youtube) -> set[datetime]:
     return occupied
 
 
-def _find_next_slot(youtube, start_from: datetime) -> str:
+def _find_next_slot(
+    youtube,
+    start_from: datetime,
+    slots: Sequence[Tuple[int, int]] = PREFERRED_SLOTS_IST,
+    tz: str = IST,
+) -> str:
     """
-    Find the next available India-friendly publish slot after start_from.
+    Find the next available publish slot after start_from.
+    Slots are wall-clock times in ``tz`` (India by default).
     Returns ISO 8601 UTC string (e.g. 2026-03-01T02:00:00Z).
     """
     occupied = _fetch_occupied_slots(youtube)
@@ -146,8 +183,8 @@ def _find_next_slot(youtube, start_from: datetime) -> str:
         candidate_day = (search_base + timedelta(days=day_offset)).date()
         base = datetime(candidate_day.year, candidate_day.month, candidate_day.day)
 
-        for hour, minute in PREFERRED_SLOTS_IST:
-            utc_slot = _ist_slot_to_utc(base, hour, minute)
+        for hour, minute in slots:
+            utc_slot = slot_to_utc(base, hour, minute, tz)
             # Must be at least 30 minutes in the future
             if utc_slot <= (datetime.now(timezone.utc) + timedelta(minutes=30)):
                 continue
@@ -155,18 +192,26 @@ def _find_next_slot(youtube, start_from: datetime) -> str:
             slot_rounded = utc_slot.replace(second=0, microsecond=0)
             if slot_rounded not in occupied:
                 log.info(
-                    "Scheduled slot: %02d:%02d IST on %s (UTC: %s)",
+                    "Scheduled slot: %02d:%02d %s on %s (UTC: %s)",
                     hour,
                     minute,
+                    tz,
                     candidate_day,
                     utc_slot.isoformat(),
                 )
                 return utc_slot.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
 
-    # Fallback: 9 PM IST next day
-    fallback_day = datetime.now() + timedelta(days=1)
-    fallback_utc = _ist_slot_to_utc(fallback_day, 21, 0)
-    log.warning("No free slot found in %d days — using fallback 9 PM IST next day", LOOKAHEAD_DAYS)
+    # Fallback: the last slot of the day after the search window opens
+    hour, minute = slots[-1] if slots else (21, 0)
+    fallback_day = datetime.now(timezone.utc) + timedelta(days=1)
+    fallback_utc = slot_to_utc(fallback_day, hour, minute, tz)
+    log.warning(
+        "No free slot found in %d days — using fallback %02d:%02d %s next day",
+        LOOKAHEAD_DAYS,
+        hour,
+        minute,
+        tz,
+    )
     return fallback_utc.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
 
 
@@ -289,6 +334,73 @@ def upload_video(
         return None
 
     return video_id
+
+
+def upload_channel_video(
+    video_path: Path,
+    metadata: dict[str, Any],
+    token_file: Path,
+    thumbnail_path: Optional[Path] = None,
+) -> Optional[dict[str, str]]:
+    """
+    Upload a video for one of the extra channels (run_channel.py), with that channel's token.
+
+    ``metadata`` is the channel's metadata.json: title, description, tags, and
+    ``timezone`` plus ``publish_slots`` ("HH:MM") for scheduling. The video goes up
+    private and is set to publish at the next free slot from tomorrow on.
+
+    Returns ``{"video_id", "publish_at"}`` on success, None on failure.
+    """
+    title = str(metadata.get("title") or "Untitled video")[:100]
+    tags = [str(t) for t in metadata.get("tags") or [] if str(t).strip()]
+    tz = str(metadata.get("timezone") or "UTC")
+    slots = parse_slots(metadata.get("publish_slots") or []) or [(12, 0)]
+
+    log.info("=== Publisher: uploading '%s' (%s) ===", title, metadata.get("channel", "channel"))
+    try:
+        youtube = _get_youtube_client(token_file)
+    except RuntimeError as e:
+        log.error("YouTube auth error: %s", e)
+        return None
+
+    publish_at = _find_next_slot(youtube, datetime.now(timezone.utc) + timedelta(days=1), slots, tz)
+    body = {
+        "snippet": {
+            "title": title,
+            "description": str(metadata.get("description") or ""),
+            "tags": tags[:25],
+            "categoryId": "27",  # Education
+            "defaultLanguage": "en",
+            "defaultAudioLanguage": "en",
+        },
+        "status": {
+            "privacyStatus": "private",  # Private until scheduled time
+            "publishAt": publish_at,
+            "selfDeclaredMadeForKids": False,
+            "madeForKids": False,
+        },
+    }
+
+    from googleapiclient.errors import HttpError
+    from googleapiclient.http import MediaFileUpload
+
+    media = MediaFileUpload(str(video_path), chunksize=1024 * 1024, resumable=True)
+    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    try:
+        response = None
+        while response is None:
+            status, response = request.next_chunk()
+            if status:
+                log.debug("Upload progress: %d%%", int(status.progress() * 100))
+        video_id = _video_id_from_upload_response(response)
+    except (HttpError, OSError, ValueError, KeyError, ValidationError) as e:
+        log.error("Upload failed for '%s': %s", title, e)
+        return None
+
+    log.info("✅ Uploaded: https://youtu.be/%s (publishes %s UTC)", video_id, publish_at)
+    if thumbnail_path is not None:
+        set_thumbnail(youtube, video_id, thumbnail_path)
+    return {"video_id": video_id, "publish_at": publish_at}
 
 
 if __name__ == "__main__":

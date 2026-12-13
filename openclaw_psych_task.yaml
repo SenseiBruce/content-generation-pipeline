@@ -1,0 +1,78 @@
+# OpenClaw Task Configuration
+# Psychology Shorts — the second channel (run_channel.py psych)
+#
+# One video a day: pick a topic, write, render, upload to the Psychology Shorts
+# YouTube channel with its own login. Uploads go up private and publish at the
+# channel's next free slot (12:00, 15:00 or 19:00 New York time) from tomorrow on.
+#
+# Before registering:
+#   1. python3 auth_youtube.py --channel psych   (sign in to the Psychology Shorts channel)
+#   2. python3 run_channel.py psych --upload     (one run by hand, to check it end to end)
+#   3. openclaw register openclaw_psych_task.yaml
+# Without step 1 each run stops before rendering and logs how to sign in.
+
+task:
+  name: psychology_shorts_channel
+  description: >
+    Daily 50-second psychology and NLP explainer Short for a US audience:
+    Google Trends or the next concept, four-beat script via OpenRouter,
+    AI images with captions, scheduled upload via YouTube Data API v3.
+
+  # ── Scheduling ──────────────────────────────────────────────────
+  schedule:
+    type: interval
+    interval_hours: 24
+    # Late evening in India is morning in New York; the upload is scheduled for the next day.
+    first_run: "21:30 IST"
+
+  # ── Execution ───────────────────────────────────────────────────
+  execution:
+    command: .venv/bin/python run_channel.py psych --upload
+    working_directory: /Users/kinshuk.prasad/Documents/Project_X/content-generation-pipeline
+    timeout_minutes: 25
+    python_version: "3.11"
+
+  # ── Sandbox Restrictions ────────────────────────────────────────
+  sandbox:
+    allowed_paths:
+      - /Users/kinshuk.prasad/Documents/Project_X/content-generation-pipeline
+    allow_shell_exec: false
+    allowed_domains:
+      - openrouter.ai
+      - trends.google.com
+      - speech.platform.bing.com # free Edge voices
+      - image.pollinations.ai # free images when no image key is set
+      - api.elevenlabs.io
+      - api.runware.ai
+      - queue.fal.run
+      - api.openai.com
+      - generativelanguage.googleapis.com
+      - www.googleapis.com
+      - oauth2.googleapis.com
+      - accounts.google.com
+      - youtube.googleapis.com
+
+  # ── Logging ─────────────────────────────────────────────────────
+  logging:
+    enabled: true
+    output_dir: logs
+    rotate: daily
+    retain_days: 30
+
+  # ── Environment ─────────────────────────────────────────────────
+  env:
+    dotenv_file: .env
+    variables:
+      PYTHONUNBUFFERED: "1"
+      PYTHONPATH: /Users/kinshuk.prasad/Documents/Project_X/content-generation-pipeline
+
+  # ── Failure Recovery ────────────────────────────────────────────
+  on_failure:
+    # A failed run doesn't use up its topic; the next run tries again.
+    retry: false
+    alert_log: true
+
+  # ── Resource Limits ─────────────────────────────────────────────
+  resources:
+    max_memory_mb: 2048
+    max_cpu_percent: 80
