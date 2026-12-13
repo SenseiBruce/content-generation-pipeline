@@ -9,6 +9,7 @@
 - `--dry-run` produces videos locally and skips YouTube upload (and does not mark stories as seen)
 - `--max-stories N` caps how many approved scripts are produced in a run
 - `run_channel.py` + `channels/`: a second channel, Psychology Shorts (50-second psychology and NLP explainers for a US audience), ported from the video-studio repo. Picks a topic (a Google Trends search with an honest psychology angle, else the next of its concepts), writes a four-beat script, renders through the studio and writes `metadata.json` for upload. `--from-video-studio` renders old video-studio scripts; `--vault` checks a folder of them. See `docs/channels.md`.
+- Cost per video (`studio/costs.py`, prices in `studio/rates.json`): every render writes `cost.json` and a `cost` block in `timeline.json` with what voice, images and motion cost this run and from scratch (cached scenes are free). `make_video.py --estimate` prices a script without rendering; `--max-cost` / `STUDIO_MAX_COST` stops a render estimated over the limit before any paid call (also on `run_channel.py`); `scripts/video_costs.py` totals all videos. See `docs/costs.md`.
 
 ### Fixed
 - `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together

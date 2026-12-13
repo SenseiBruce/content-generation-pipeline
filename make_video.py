@@ -7,11 +7,13 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --aspect 16:9 --animate kling
     python3 make_video.py my_script.txt --plan-only        # review plan.json first
     python3 make_video.py --from-plan data/videos/<slug>/plan.json
+    python3 make_video.py my_script.txt --estimate         # price it, make nothing
+    python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
 Outputs land in data/videos/<slug>/: final.mp4, clean.mp4 (no captions, for
-adding sound effects in an editor), voiceover.wav, captions.srt, timeline.json
-and thumbnail.jpg.
+adding sound effects in an editor), voiceover.wav, captions.srt, timeline.json,
+thumbnail.jpg and cost.json (what the voice, images and motion cost).
 """
 
 from __future__ import annotations
@@ -28,9 +30,9 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from studio import director
+from studio import costs, director
 from studio.models import VideoPlan
-from studio.run import DEFAULT_OUT, Options, plan_from_script, render, save_plan
+from studio.run import DEFAULT_OUT, Options, estimate_cost, plan_from_script, render, save_plan
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -41,6 +43,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--check", action="store_true", help="check keys and providers; generates nothing"
     )
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
+    p.add_argument(
+        "--estimate", action="store_true", help="print what the video would cost and stop"
+    )
+    p.add_argument(
+        "--max-cost",
+        type=float,
+        default=None,
+        help="USD limit; stop before rendering if the estimate is higher (env STUDIO_MAX_COST)",
+    )
     p.add_argument("--title", default="", help="video title (default: from the script)")
     p.add_argument(
         "--aspect", default=os.getenv("STUDIO_ASPECT", "9:16"), choices=["9:16", "16:9", "1:1"]
@@ -99,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         music_volume=args.music_volume,
         thumbnail=not args.no_thumbnail,
         cta=args.cta,
+        max_cost=args.max_cost,
     )
     if args.transition is not None:
         opts.transition = max(args.transition, 0.0)
@@ -135,7 +147,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Edit it if you like, then run: python3 make_video.py --from-plan {path}")
         return 0
 
-    result = render(plan, folder, opts)
+    if args.estimate:
+        if opts.max_cost is None:
+            opts.max_cost = costs.max_cost_from_env()
+        est = estimate_cost(plan, opts)
+        print(describe_estimate(est, len(plan.scenes)))
+        return 0
+
+    try:
+        result = render(plan, folder, opts)
+    except costs.BudgetExceeded as exc:
+        print(f"Not rendered: {exc}", file=sys.stderr)
+        return 3
     print(f"\nFinal video:     {result.final}")
     print(f"Without captions: {result.clean}")
     print(f"Timeline + SFX:  {result.timeline}")
@@ -145,7 +168,26 @@ def main(argv: list[str] | None = None) -> int:
         f"Length: {result.duration:.1f}s, {len(result.plan.scenes)} scenes, "
         f"providers {result.providers}"
     )
+    if result.cost:
+        print(costs.format_line(result.cost))
     return 0
+
+
+def describe_estimate(est: dict, scenes: int) -> str:
+    p = est["providers"]
+    lines = [
+        f"Estimated cost from scratch: ${est['full_render']:.2f} for {scenes} scenes",
+        f"  voice {p['tts']}, images {p['images']}, motion {p['animate']}",
+    ]
+    for stage, amount in est["by_stage"].items():
+        lines.append(f"  {stage}: ${amount:.2f}")
+    if est["unpriced"]:
+        lines.append(f"  no price for {', '.join(est['unpriced'])} (add it to STUDIO_RATES)")
+    if est.get("max_cost") is not None:
+        verdict = "within" if est["full_render"] <= est["max_cost"] else "OVER"
+        lines.append(f"  {verdict} the ${est['max_cost']:.2f} limit")
+    lines.append("Cached scenes cost nothing on a re-render; LLM calls are not counted.")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
