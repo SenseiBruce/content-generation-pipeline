@@ -109,7 +109,8 @@ LABEL_LINE = re.compile(
     r"^\s*[-*•]?\s*[*_]*\s*([A-Za-z][A-Za-z ./\-]{0,24}?)\s*[*_]*\s*:\s*[*_]*\s*(.*)$"
 )
 BRACKETED = re.compile(r"\[([^\]]*)\]|\(([^)]*)\)|\{([^}]*)\}")
-SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'”’)]*\s+(?=[\"'“‘(]?[A-Z0-9])")
+# A sentence ends at . ! ? or … plus any closing quotes or bracket, which stay with it.
+SENTENCE_END = re.compile(r"([.!?…][\"'”’)]*)\s+(?=[\"'“‘(]?[A-Z0-9])")
 
 SFX_HINT = re.compile(r"^\s*(?:sfx|sound|music|fx|bgm|audio)\b", re.IGNORECASE)
 VISUAL_HINT = re.compile(
@@ -207,7 +208,8 @@ def _word_count(text: str) -> int:
 
 
 def split_sentences(text: str) -> List[str]:
-    parts = [p.strip() for p in SENTENCE_END.split(text.strip()) if p.strip()]
+    marked = SENTENCE_END.sub(lambda m: m.group(1) + "\x00", text.strip())
+    parts = [p.strip() for p in marked.split("\x00") if p.strip()]
     return parts or [text.strip()]
 
 

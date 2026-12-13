@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from studio.parser import chunk_narration, parse_script
+from studio.parser import chunk_narration, parse_script, split_sentences
 
 LABELED = """**Title: Why Gold Keeps Rising**
 
@@ -105,3 +105,14 @@ def test_json_narration_has_directions_removed():
     assert scene.narration == "Hello. Come in."
     assert scene.visual_prompt == "cut to the door"
     assert scene.sfx == ["knock"]
+
+
+def test_closing_quotes_stay_with_their_sentence():
+    text = "Stay there. Say, 'I respect you.' Do this daily. They yell, “Go!” Then rest."
+    assert split_sentences(text) == [
+        "Stay there.",
+        "Say, 'I respect you.'",
+        "Do this daily.",
+        "They yell, “Go!”",
+        "Then rest.",
+    ]
