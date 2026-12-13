@@ -4,7 +4,7 @@ annotated-types==0.8.0
     # via pydantic
 cachetools==5.5.2
     # via google-auth
-certifi==2026.7.22
+certifi==2026.11.20
     # via requests
 charset-normalizer==3.5.1
     # via requests
@@ -21,7 +21,7 @@ google-auth==2.35.0
     #   google-api-python-client
     #   google-auth-httplib2
     #   google-auth-oauthlib
-google-auth-httplib2==0.2.0
+google-auth-httplib2==0.4.1
     # via
     #   content-generation-pipeline
     #   google-api-python-client
@@ -35,9 +35,9 @@ httplib2==0.32.0
     #   google-auth-httplib2
 idna==3.19
     # via requests
-oauthlib==3.3.1
+oauthlib==4.0.1
     # via requests-oauthlib
-pillow==12.3.0
+pillow==13.0.0
     # via content-generation-pipeline
 proto-plus==1.28.3
     # via google-api-core
@@ -46,7 +46,7 @@ protobuf==7.35.1
     #   google-api-core
     #   googleapis-common-protos
     #   proto-plus
-pyasn1==0.6.4
+pyasn1==0.6.5
     # via
     #   pyasn1-modules
     #   rsa
@@ -77,5 +77,5 @@ typing-extensions==4.16.0
     #   pydantic-core
 uritemplate==4.2.0
     # via google-api-python-client
-urllib3==2.7.0
+urllib3==2.8.0
     # via requests

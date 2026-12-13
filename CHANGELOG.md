@@ -6,6 +6,11 @@
 - `scripts/count_winning_keywords.py` prints how many `winning_keywords` are in `data/analytics_feedback.json`
 - `--dry-run` produces videos locally and skips YouTube upload (and does not mark stories as seen)
 - `--max-stories N` caps how many approved scripts are produced in a run
+
+### Fixed
+- `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together
+- Bumped pillow, certifi, urllib3, oauthlib and pyasn1 to versions without known vulnerabilities
+
 ## Unreleased
 
 - `python3 rerun_approved.py --list` prints a JSON catalog of `data/approved/`.

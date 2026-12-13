@@ -18,7 +18,7 @@ pydantic==2.9.2
 
 # ── Video Stitching ──────────────────────────────────────────────────────────
 # Optional fallback if system ffmpeg lacks freetype/drawtext support
-pillow==12.3.0
+pillow==13.0.0
 
 # Voicebox is the default TTS engine (see VOICEBOX_* in .env.template).
 # gTTS is optional and lives in requirements-optional.txt.

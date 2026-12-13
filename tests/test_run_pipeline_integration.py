@@ -86,6 +86,8 @@ def test_run_pipeline_dry_run_skips_upload(monkeypatch, tmp_path: Path):
     assert summary["videos_produced"] == 1
     assert summary["videos_uploaded"] == 0
     assert summary["dry_run"] is True
+
+
 def test_run_pipeline_max_stories_caps_production(monkeypatch, tmp_path: Path):
     state_file = _patch_state(monkeypatch, tmp_path)
     script_one = make_valid_script(project_name="one")
