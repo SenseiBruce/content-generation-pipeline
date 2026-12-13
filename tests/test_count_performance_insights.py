@@ -10,9 +10,7 @@ from count_performance_insights import count_performance_insights, main  # noqa:
 
 def test_counts_nonempty_strings():
     assert (
-        count_performance_insights(
-            {"performance_insights": [" Gold holds. ", "", 1, "RBI wins"]}
-        )
+        count_performance_insights({"performance_insights": [" Gold holds. ", "", 1, "RBI wins"]})
         == 2
     )
 
