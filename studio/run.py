@@ -100,6 +100,11 @@ def _make_image(plan: VideoPlan, i: int, assets: Path, provider: str) -> Tuple[P
         return path, "pollinations"
 
 
+def _stamp(path: Path) -> Tuple[int, int]:
+    st = path.stat()
+    return st.st_mtime_ns, st.st_size
+
+
 def estimate_cost(plan: VideoPlan, opts: Options) -> Dict[str, Any]:
     """What rendering ``plan`` from scratch would cost with the providers ``opts`` pick."""
     providers = {
@@ -132,7 +137,12 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     planned = costs.summarize(costs.estimate(plan, providers, rates), max_cost)
     log.info("Estimated cost from scratch: $%.2f", planned["full_render"])
     costs.check_budget(planned, max_cost)
-    already = {p.name for p in assets.iterdir()}  # anything here is reused, not paid for
+    # A file that is still here, unchanged, afterwards was reused from the cache. One the
+    # stage threw away and made again (too small, missing its metadata) has a new mtime.
+    before = {p.name: _stamp(p) for p in assets.iterdir() if p.is_file()}
+
+    def reused(path: Path) -> bool:
+        return path.name in before and path.exists() and _stamp(path) == before[path.name]
 
     # 1. Voiceover and images run in parallel; both are network-bound.
     with ThreadPoolExecutor(max_workers=max(opts.workers, 1)) as pool:
@@ -218,20 +228,16 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                 len(voice.spoken_text(s.narration)),
                 audios[i].duration,
                 rates,
-                cached=Path(audios[i].path).name in already,
+                cached=reused(Path(audios[i].path)),
             )
         )
         items.append(
-            costs.image_item(
-                made[i][1], s.id, plan.aspect_ratio, rates, cached=images[i].name in already
-            )
+            costs.image_item(made[i][1], s.id, plan.aspect_ratio, rates, cached=reused(images[i]))
         )
         clip = motion[i]
         if clip is not None:
             items.append(
-                costs.motion_item(
-                    animator, s.id, clip_lengths[i], rates, cached=clip.name in already
-                )
+                costs.motion_item(animator, s.id, clip_lengths[i], rates, cached=reused(clip))
             )
     spent = costs.summarize(items, max_cost)
     (folder / "cost.json").write_text(

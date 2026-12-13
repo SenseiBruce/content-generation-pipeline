@@ -30,6 +30,7 @@ def _clean_env(monkeypatch):
         "KLING_VIDEO_RESOLUTION",
         "KLING_VIDEO_MODEL",
         "STUDIO_FAL_VIDEO_RESOLUTION",
+        *(env for env, _ in costs.PRICED_MODELS.values()),
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -77,6 +78,30 @@ def test_rate_key_follows_model_and_resolution(monkeypatch):
     assert costs.rate_key("motion", "kling") == "kling-720p"
     monkeypatch.setenv("STUDIO_FAL_VIDEO_RESOLUTION", "480p")
     assert costs.rate_key("motion", "fal") == "fal-480p"
+
+
+def test_another_model_is_unpriced_until_rated(tmp_path, monkeypatch):
+    rates = costs.load_rates()
+    monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-1")  # the default: still priced
+    assert costs.rate_key("images", "openai") == "openai"
+    monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-1.5")
+    assert costs.rate_key("images", "openai") == "openai@gpt-image-1.5"
+    item = costs.image_item("openai", 1, "9:16", rates)
+    assert item.price is None
+    summary = costs.summarize([item], max_cost=5.0)
+    assert summary["unpriced"] == ["images:openai@gpt-image-1.5"]
+    with pytest.raises(costs.BudgetExceeded):
+        costs.check_budget(summary, 5.0)  # a limit can't vouch for an unknown price
+
+    monkeypatch.setenv("KLING_VIDEO_MODEL", "kling-2.6")
+    assert costs.rate_key("motion", "kling") == "kling-1080p@kling-2.6"
+
+    override = tmp_path / "rates.json"
+    override.write_text(
+        json.dumps({"images": {"openai@gpt-image-1.5": {"unit": "image", "price": 0.05}}})
+    )
+    monkeypatch.setenv("STUDIO_RATES", str(override))
+    assert costs.image_item("openai", 1, "9:16", costs.load_rates()).cost == 0.05
 
 
 # ── Items ────────────────────────────────────────────────────────────────
@@ -233,6 +258,14 @@ def test_render_writes_cost_json_and_reuses_cache(tmp_path, monkeypatch):
     render(plan, folder, opts)
     again = json.loads((folder / "cost.json").read_text(encoding="utf-8"))
     assert again["cached_items"] == len(again["items"]) == 4
+
+    # A voice file whose metadata is gone gets made again under the same name: not cached.
+    for meta in (folder / "assets").glob("voice_01_*.json"):
+        meta.unlink()
+    render(plan, folder, opts)
+    third = json.loads((folder / "cost.json").read_text(encoding="utf-8"))
+    remade = [i for i in third["items"] if not i["cached"]]
+    assert [(i["stage"], i["scene"]) for i in remade] == [("voice", 1)]
 
 
 # ── Summary script ───────────────────────────────────────────────────────

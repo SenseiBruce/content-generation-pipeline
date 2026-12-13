@@ -70,9 +70,16 @@ provider's pricing page:
 | Motion | fal Wan 2.2 | $0.08 per second at 720p, $0.04 at 480p |
 | Motion | Kling 3.0, audio off | $0.084 per second at 720p, $0.112 at 1080p (default), $0.42 at 4K |
 
+Each price is for the provider's default model. If you switch model with
+`OPENAI_IMAGE_MODEL`, `STUDIO_FAL_IMAGE_MODEL`, `KLING_VIDEO_MODEL` and the like,
+that provider is reported under `<provider>@<model>` (for example
+`openai@gpt-image-1.5`) with no price until you add one, so a pricier model is
+never counted at the default's rate.
+
 Prices change. To use your own, write a file in the same shape with only the
 entries you want to change, and point `STUDIO_RATES` at it:
 
 ```json
-{"images": {"kling": {"unit": "image", "price": 0.035}}}
+{"images": {"kling": {"unit": "image", "price": 0.035},
+            "openai@gpt-image-1.5": {"unit": "image", "price": 0.05}}}
 ```

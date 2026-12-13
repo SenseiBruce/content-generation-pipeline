@@ -69,16 +69,36 @@ def load_rates(path: Optional[Path] = None) -> Dict[str, Dict[str, Dict[str, Any
     return rates
 
 
+# The model each built-in price is for: (env var that changes it, default model).
+# Another model gets its own key, "<key>@<model>", which is unpriced unless your
+# STUDIO_RATES file prices it, so a pricier model is never billed at the default's rate.
+PRICED_MODELS: Dict[tuple[str, str], tuple[str, str]] = {
+    ("voice", "openai"): ("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
+    ("images", "runware"): ("STUDIO_RUNWARE_MODEL", "runware:101@1"),
+    ("images", "fal"): ("STUDIO_FAL_IMAGE_MODEL", "fal-ai/flux/dev"),
+    ("images", "openai"): ("OPENAI_IMAGE_MODEL", "gpt-image-1"),
+    ("images", "gemini"): ("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image"),
+    ("images", "kling"): ("KLING_IMAGE_MODEL", "kling-3.0"),
+    ("motion", "kling"): ("KLING_VIDEO_MODEL", "kling-3.0"),
+    ("motion", "fal"): ("STUDIO_FAL_VIDEO_MODEL", "fal-ai/wan/v2.2-a14b/image-to-video"),
+}
+
+
 def rate_key(stage: str, provider: str) -> str:
     """The rates.json key for a provider, including the model or resolution it runs at."""
+    key = provider
     if stage == "voice" and provider == "elevenlabs":
         model = os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2").lower()
-        return "elevenlabs-flash" if ("flash" in model or "turbo" in model) else "elevenlabs"
-    if stage == "motion" and provider == "kling":
-        return f"kling-{os.getenv('KLING_VIDEO_RESOLUTION', '1080p').lower()}"
-    if stage == "motion" and provider == "fal":
-        return f"fal-{os.getenv('STUDIO_FAL_VIDEO_RESOLUTION', '720p').lower()}"
-    return provider
+        key = "elevenlabs-flash" if ("flash" in model or "turbo" in model) else "elevenlabs"
+    elif stage == "motion" and provider == "kling":
+        key = f"kling-{os.getenv('KLING_VIDEO_RESOLUTION', '1080p').lower()}"
+    elif stage == "motion" and provider == "fal":
+        key = f"fal-{os.getenv('STUDIO_FAL_VIDEO_RESOLUTION', '720p').lower()}"
+    env, default = PRICED_MODELS.get((stage, provider), ("", ""))
+    model = os.getenv(env, "").strip() if env else ""
+    if model and model != default:
+        key = f"{key}@{model}"
+    return key
 
 
 def _rate(rates: Dict[str, Any], stage: str, key: str) -> tuple[Optional[float], str]:
