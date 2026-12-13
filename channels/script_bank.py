@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from channels.base import ROOT, Channel
-from studio.models import VideoPlan
+from studio.models import VideoPlan, slugify
 from studio.parser import parse_script, split_sentences
 
 DEFAULT_BANK = ROOT / "data" / "script_banks" / "resilience.json"
@@ -37,6 +37,11 @@ SCRIPT_KEYS = ("script", "script_text", "text")
 class BankEntry:
     name: str
     script: str
+
+    @property
+    def slug(self) -> str:
+        """Folder name for this entry's video; unique within a bank."""
+        return slugify(self.name, max_len=64)
 
     @property
     def title(self) -> str:
@@ -64,6 +69,7 @@ def parse_bank(raw: Any, source: str = "bank") -> List[BankEntry]:
         raise ValueError(f"{source} has no scripts")
     entries: List[BankEntry] = []
     seen: set[str] = set()
+    slugs: Dict[str, str] = {}
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             raise ValueError(f"{source}: entry {index + 1} is not an object")
@@ -75,8 +81,15 @@ def parse_bank(raw: Any, source: str = "bank") -> List[BankEntry]:
             raise ValueError(f"{source}: '{name}' has no script text")
         if name.lower() in seen:
             raise ValueError(f"{source}: the name '{name}' is used twice")
+        entry = BankEntry(name=name, script=script)
+        if entry.slug in slugs:
+            raise ValueError(
+                f"{source}: '{name}' and '{slugs[entry.slug]}' would share a video folder; "
+                "rename one"
+            )
         seen.add(name.lower())
-        entries.append(BankEntry(name=name, script=script))
+        slugs[entry.slug] = name
+        entries.append(entry)
     return entries
 
 
@@ -107,6 +120,15 @@ def find(entries: List[BankEntry], name: str) -> BankEntry:
 # ── State: which entries a channel has rendered ──────────────────────────────
 
 
+def bank_id(bank: Path) -> str:
+    """How a bank is named in the state file: its path inside the repo, else its full path."""
+    path = Path(bank).resolve()
+    try:
+        return path.relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def _state_path(channel: Channel) -> Path:
     return channel.data_dir / STATE_FILE
 
@@ -129,7 +151,7 @@ def used_names(channel: Channel, bank: Optional[Path] = None) -> set[str]:
     for row in load_state(channel)["used"]:
         if not isinstance(row, dict):
             continue
-        if bank is not None and row.get("bank") not in (None, Path(bank).name):
+        if bank is not None and row.get("bank") != bank_id(bank):
             continue
         names.add(str(row.get("name", "")).lower())
     return names
@@ -140,7 +162,7 @@ def record_used(channel: Channel, entry: BankEntry, bank: Path, video: str = "")
     state["used"].append(
         {
             "name": entry.name,
-            "bank": Path(bank).name,
+            "bank": bank_id(bank),
             "video": video,
             "at": datetime.now(timezone.utc).isoformat(),
         }

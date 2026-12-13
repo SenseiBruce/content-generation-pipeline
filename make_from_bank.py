@@ -86,7 +86,7 @@ def choose(args: argparse.Namespace, entries: List[BankEntry], channel: Channel,
 def make_one(entry: BankEntry, channel: Channel, args: argparse.Namespace, bank: Path) -> Path:
     use_llm = not args.no_llm
     plan = director.direct(script_bank.to_plan(entry, channel), use_llm=use_llm)
-    folder = (args.out or channel.data_dir / "videos") / plan.slug
+    folder = (args.out or channel.data_dir / "videos") / entry.slug
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "script.json").write_text(
         json.dumps(script_bank.to_script(entry), indent=2, ensure_ascii=False), encoding="utf-8"

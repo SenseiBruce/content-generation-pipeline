@@ -34,12 +34,12 @@ python3 make_from_bank.py --bank ../triple-perigee/input_scripts.json
 ```
 
 The channel is Psychology Shorts unless `--channel` names another. Each video
-lands in `data/channels/<channel>/videos/<slug>/` with the studio's files,
+lands in `data/channels/<channel>/videos/<entry-name>/` with the studio's files,
 `script.json` (the entry as written) and `metadata.json` (title, description,
 tags and publish slots, in the same shape as the channel's own videos).
 
 A script counts as used once its video is rendered. That is recorded in
-`data/channels/<channel>/script_bank_state.json`, per bank file, apart from the
+`data/channels/<channel>/script_bank_state.json`, per bank file (by its path), apart from the
 channel's concept rotation in `state.json`. `--plan-only` uses nothing up.
 
 ## Not done

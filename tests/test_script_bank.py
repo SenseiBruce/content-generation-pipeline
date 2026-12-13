@@ -64,6 +64,7 @@ def test_reads_triple_perigee_shape():
         ([{"script": "hi"}], "no name"),
         ([{"name": "a", "script": "  "}], "no script text"),
         ([{"name": "a", "script": "x"}, {"name": "A", "script": "y"}], "used twice"),
+        ([{"name": "a_b", "script": "x"}, {"name": "a-b", "script": "y"}], "share a video folder"),
     ],
 )
 def test_bad_banks_are_rejected(raw, message):
@@ -112,8 +113,12 @@ def test_state_tracks_used_per_bank(tmp_root, bank_file):
         "02_The_backpack",
         "03_Third_One",
     ]
-    # Another bank with the same names starts fresh.
+    # Another bank with the same names starts fresh, even with the same file name.
     assert len(script_bank.unused(entries, PSYCH, bank_file.with_name("other.json"))) == 3
+    elsewhere = tmp_root / "elsewhere" / bank_file.name
+    elsewhere.parent.mkdir()
+    elsewhere.write_text(bank_file.read_text(), encoding="utf-8")
+    assert len(script_bank.unused(entries, PSYCH, elsewhere)) == 3
     # The concept rotation in state.json is untouched.
     assert not (tmp_root / "data/channels/psych/state.json").exists()
 
@@ -132,11 +137,11 @@ def test_cli_plan_only_batch_uses_nothing(tmp_root, bank_file):
     assert make_from_bank.main(args) == 0
     videos = tmp_root / "data/channels/psych/videos"
     assert sorted(p.name for p in videos.iterdir()) == [
-        "the-backpack",
-        "third-one",
-        "tiny-lighthouse",
+        "01-tiny-lighthouse",
+        "02-the-backpack",
+        "03-third-one",
     ]
-    folder = videos / "tiny-lighthouse"
+    folder = videos / "01-tiny-lighthouse"
     plan = json.loads((folder / "plan.json").read_text())
     assert all(s["visual_prompt"] for s in plan["scenes"])
     assert json.loads((folder / "metadata.json").read_text())["channel"] == "psych"
@@ -182,7 +187,24 @@ def test_renders_a_real_video_offline(tmp_root, bank_file, monkeypatch):
     args = ["--bank", str(bank_file), "--name", "01", "--no-llm"]
     args += ["--tts", "silent", "--images", "placeholder"]
     assert make_from_bank.main(args) == 0
-    folder = tmp_root / "data/channels/psych/videos/tiny-lighthouse"
+    folder = tmp_root / "data/channels/psych/videos/01-tiny-lighthouse"
     assert (folder / "final.mp4").stat().st_size > 0
     (row,) = script_bank.load_state(PSYCH)["used"]
-    assert row["name"] == "01_Tiny_Lighthouse" and row["bank"] == "bank.json"
+    assert row["name"] == "01_Tiny_Lighthouse"
+    assert row["bank"] == script_bank.bank_id(bank_file)
+
+
+def test_bank_id_is_relative_inside_the_repo():
+    assert script_bank.bank_id(script_bank.DEFAULT_BANK) == "data/script_banks/resilience.json"
+
+
+def test_same_titles_get_separate_folders(tmp_root, tmp_path):
+    bank = tmp_path / "twins.json"
+    twins = [
+        {"name": "01_Breathing", "script": "Breathe in slowly."},
+        {"name": "02_Breathing", "script": "Breathe out slowly."},
+    ]
+    bank.write_text(json.dumps(twins), encoding="utf-8")
+    assert make_from_bank.main(["--bank", str(bank), "--all", "--plan-only", "--no-llm"]) == 0
+    videos = tmp_root / "data/channels/psych/videos"
+    assert sorted(p.name for p in videos.iterdir()) == ["01-breathing", "02-breathing"]
