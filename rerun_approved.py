@@ -77,6 +77,7 @@ def rerun(target: str, should_upload: bool = False) -> None:
     from agents.thumbnailer import make_for_script
     from agents.voicer import synthesize_all
     from pipeline.logger import get_logger
+    from pipeline.openlens import apply_openlens
 
     log = get_logger("rerun-tool")
     approved_dir = PROJECT_ROOT / "data" / "approved"
@@ -104,6 +105,7 @@ def rerun(target: str, should_upload: bool = False) -> None:
 
     if final_video_path:
         log.info("✅ Video rendered: %s", final_video_path)
+        final_video_path = apply_openlens(final_video_path)
         thumbnail_path = make_for_script(script, image_map, Path(final_video_path))
 
         if should_upload:

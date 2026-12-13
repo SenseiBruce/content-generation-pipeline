@@ -13,6 +13,7 @@ Orchestrates the following agent sequence:
   5. Imager        → Generate scene images (Runware API)
   6. Voicer        → Synthesize TTS audio (Coqui local / gTTS fallback)
   7. Stitcher      → Assemble final MP4 (FFmpeg)
+  7a. OpenLens     → Optional: cut silences/fillers, export subtitles
   7b. Thumbnailer  → Title thumbnail from the hook image (Gemini design or local)
   8. Publisher     → Upload & schedule to YouTube at India traffic peaks
 
@@ -50,6 +51,7 @@ from agents.voicer import synthesize_all
 from agents.watchtower import fetch_all_news
 from pipeline.alerts import notify_failure
 from pipeline.logger import extra_fields, get_logger
+from pipeline.openlens import apply_openlens
 from pipeline.state import mark_seen, record_run
 
 log = get_logger("orchestrator")
@@ -245,6 +247,9 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
             continue
 
         summary["videos_produced"] += 1
+
+        # ── STAGE 7a: OpenLens edit (optional; off unless OPENLENS_ENABLED) ─
+        final_video_path = apply_openlens(final_video_path)
 
         # ── STAGE 7b: Thumbnail (optional; never blocks the upload) ────────
         log.info("Stage 7b: Thumbnail", extra=extra_fields("thumbnailer", run_id))
