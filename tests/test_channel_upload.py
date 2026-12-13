@@ -1,6 +1,7 @@
 """Uploads for extra channels: own login, own time zone, never twice, never the finance token."""
 
 import json
+import os
 import sys
 import types
 from datetime import datetime, timedelta, timezone
@@ -188,6 +189,18 @@ def test_auth_youtube_token_path(tmp_root):
     with pytest.raises(KeyError):
         auth_youtube.token_path("nope")
     assert auth_youtube.main(["--channel", "nope"]) == 2
+
+
+def test_auth_youtube_reads_token_path_from_env_file(tmp_root, monkeypatch):
+    saved = []
+    monkeypatch.setattr(auth_youtube, "PROJECT_ROOT", tmp_root)
+    monkeypatch.setattr(auth_youtube, "authenticate", saved.append)
+    (tmp_root / ".env").write_text(f"PSYCH_YOUTUBE_TOKEN={tmp_root / 'psych.json'}\n")
+    try:
+        assert auth_youtube.main(["--channel", "psych"]) == 0
+        assert saved == [tmp_root / "psych.json"] == [PSYCH.token_file]
+    finally:
+        os.environ.pop("PSYCH_YOUTUBE_TOKEN", None)
 
 
 def test_finance_token_is_refused(tmp_root, monkeypatch):

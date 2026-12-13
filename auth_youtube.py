@@ -86,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--channel", default="", help="channel key from run_channel.py --list")
     parser.add_argument("--token", type=Path, help="save the login to this file instead")
     args = parser.parse_args(argv)
+    # The same .env run_channel.py reads, so a token path set there (PSYCH_YOUTUBE_TOKEN)
+    # is where the login is saved and where uploads later look for it.
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env")
     try:
         path = token_path(args.channel, args.token)
     except KeyError as exc:
