@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -5,6 +6,8 @@ import pytest
 
 from studio import assemble
 from studio.media import measure_loudness, run_ffmpeg
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 
 
 def _tone(path: Path, seconds: float, freq: int, volume: float) -> Path:
@@ -54,12 +57,14 @@ def test_loudness_target_from_env(monkeypatch):
     assert assemble.loudness_target() == -14.0
 
 
+@needs_ffmpeg
 def test_measure_loudness_skips_silence(tmp_path: Path):
     silent = tmp_path / "silent.wav"
     run_ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2", str(silent)])
     assert measure_loudness(silent) is None
 
 
+@needs_ffmpeg
 def test_quiet_voice_is_brought_to_target(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("STUDIO_LOUDNESS", raising=False)
     voice = _tone(tmp_path / "voice.wav", 4, 440, 0.02)  # far too quiet
@@ -73,6 +78,7 @@ def test_quiet_voice_is_brought_to_target(tmp_path: Path, monkeypatch):
     assert not list(tmp_path.glob(".*_mix.wav"))
 
 
+@needs_ffmpeg
 def test_loudness_off_leaves_level_alone(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("STUDIO_LOUDNESS", "off")
     voice = _tone(tmp_path / "voice.wav", 3, 440, 0.02)
@@ -88,6 +94,7 @@ def test_loudness_off_leaves_level_alone(tmp_path: Path, monkeypatch):
     assert after is not None and after["input_i"] < -30
 
 
+@needs_ffmpeg
 @pytest.mark.parametrize("duck", ["1", "0"])
 def test_music_ducks_under_the_voice(tmp_path: Path, monkeypatch, duck):
     monkeypatch.setenv("STUDIO_LOUDNESS", "off")
