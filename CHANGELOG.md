@@ -14,6 +14,7 @@
 - Optional OpenLens edit (`pipeline/openlens.py`): with `OPENLENS_ENABLED=1`, `run_pipeline.py` and `rerun_approved.py` run OpenLens's command-line mode (`voicecut cut`) on each rendered video, upload the version with silences and filler words cut, and keep its subtitles next to it. Off by default; if OpenLens isn't installed or fails, the original video is used. See `docs/openlens.md`.
 
 ### Fixed
+- Uploads no longer fail on metadata YouTube refuses (`pipeline/youtube_meta.py`): both upload paths shorten titles over 100 characters at a word, swap `<` and `>` (which YouTube rejects) in titles and descriptions, keep descriptions under 5,000 bytes, and keep tags within YouTube's 500-character count (quotes and commas included) instead of a flat 25-tag cut, dropping duplicates. Each change is logged, with a warning when more than 15 hashtags would make YouTube ignore them all.
 - `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together
 - Bumped pillow, certifi, urllib3, oauthlib and pyasn1 to versions without known vulnerabilities
 
