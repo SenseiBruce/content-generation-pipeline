@@ -10,6 +10,8 @@
 #   2. python3 run_channel.py psych --upload     (one run by hand, to check it end to end)
 #   3. openclaw register openclaw_psych_task.yaml
 # Without step 1 each run stops before rendering and logs how to sign in.
+# Each run first reads the channel's results (views, watch share) and leans the
+# topic toward what does well; see docs/channels.md, "Results".
 
 task:
   name: psychology_shorts_channel
@@ -51,6 +53,7 @@ task:
       - oauth2.googleapis.com
       - accounts.google.com
       - youtube.googleapis.com
+      - youtubeanalytics.googleapis.com # watch share per video, read only
 
   # ── Logging ─────────────────────────────────────────────────────
   logging:
