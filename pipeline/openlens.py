@@ -6,7 +6,7 @@ rendered video. OpenLens finds silences and filler words, cuts them and exports
 the tightened MP4 plus subtitles, then writes a ``summary.json`` describing what
 it kept. This module calls its command-line mode:
 
-    voicecut cut final.mp4 --out final_openlens --formats mp4,srt -q
+    voicecut cut final.mp4 --out final_openlens --formats mp4,srt
 
 The step is off unless ``OPENLENS_ENABLED`` is set to 1/true/yes/on, and it
 never stops a run: if OpenLens is missing, fails, times out or produces nothing
@@ -121,7 +121,6 @@ def build_args(video: Path, out_dir: Path, env: Mapping[str, str]) -> list[str]:
         str(out_dir),
         "--formats",
         ",".join(parse_formats(env.get("OPENLENS_FORMATS"))),
-        "-q",
     ]
     language = env.get("OPENLENS_LANGUAGE", "").strip()
     if language:
@@ -133,7 +132,7 @@ def build_args(video: Path, out_dir: Path, env: Mapping[str, str]) -> list[str]:
 
 
 def _summary_path(stdout: str, out_dir: Path) -> Path:
-    """OpenLens prints the summary path as its last stdout line in quiet mode."""
+    """OpenLens prints the summary path as its last stdout line (progress goes to stderr)."""
     lines = [line.strip() for line in (stdout or "").splitlines() if line.strip()]
     if lines:
         printed = Path(lines[-1])

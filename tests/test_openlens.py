@@ -164,7 +164,7 @@ def test_uses_cut_video_and_subtitles(installed, video, tmp_path):
     assert cmd[:3] == ["/opt/bin/voicecut", "cut", str(video)]
     assert cmd[cmd.index("--out") + 1] == str(out_dir)
     assert cmd[cmd.index("--formats") + 1] == "mp4,srt"
-    assert "-q" in cmd
+    assert "-q" not in cmd
     assert "--language" not in cmd
     assert kwargs["timeout"] == openlens.DEFAULT_TIMEOUT
     assert kwargs["check"] is False

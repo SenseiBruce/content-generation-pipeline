@@ -5,7 +5,7 @@ words in a video, cuts them, and exports the tighter video with subtitles. Its
 command-line mode does this without the web app:
 
 ```bash
-voicecut cut final.mp4 --out final_openlens --formats mp4,srt -q
+voicecut cut final.mp4 --out final_openlens --formats mp4,srt
 ```
 
 The pipeline can run that on every video it renders. The step is **off by
