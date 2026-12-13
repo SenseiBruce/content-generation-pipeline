@@ -35,6 +35,12 @@ class Channel:
     def data_dir(self) -> Path:
         return ROOT / "data" / "channels" / self.key
 
+    @property
+    def token_file(self) -> Path:
+        """This channel's own YouTube login, kept apart from the finance channel's."""
+        override = os.getenv(f"{self.key.upper()}_YOUTUBE_TOKEN")
+        return Path(override) if override else self.data_dir / "youtube_token.json"
+
     def voice_for(self, provider: str) -> str:
         return os.getenv(f"{self.key.upper()}_VOICE") or self.voices.get(provider, "")
 

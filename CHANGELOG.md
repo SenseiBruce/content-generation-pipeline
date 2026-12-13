@@ -9,6 +9,7 @@
 - `--dry-run` produces videos locally and skips YouTube upload (and does not mark stories as seen)
 - `--max-stories N` caps how many approved scripts are produced in a run
 - `run_channel.py` + `channels/`: a second channel, Psychology Shorts (50-second psychology and NLP explainers for a US audience), ported from the video-studio repo. Picks a topic (a Google Trends search with an honest psychology angle, else the next of its concepts), writes a four-beat script, renders through the studio and writes `metadata.json` for upload. `--from-video-studio` renders old video-studio scripts; `--vault` checks a folder of them. See `docs/channels.md`.
+- Psychology Shorts uploads: `python3 auth_youtube.py --channel psych` saves the channel's own YouTube login (never the finance channel's), and `run_channel.py psych --upload` (or `--publish <folder>`) uploads it private, scheduled for the channel's next free slot in New York time with daylight saving. `upload.json` stops a video going up twice. `openclaw_psych_task.yaml` runs it daily. `agents/publisher.py` gains `upload_channel_video()` and time-zone-aware slots; the finance channel's uploads are unchanged.
 
 ### Fixed
 - `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together

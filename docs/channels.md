@@ -53,13 +53,36 @@ python3 run_channel.py --vault ../video-studio/vault/scripts
 python3 run_channel.py psych --from-video-studio ../video-studio/script.json --plan-only
 ```
 
-### Not done yet
+### Uploading
 
-* **Upload.** The publisher signs in to one YouTube channel. Uploading
-  Psychology Shorts needs a second OAuth token for that channel; until then,
-  upload by hand using `metadata.json`.
-* **Schedule.** `metadata.json` carries suggested publish slots (12:00, 15:00
-  and 19:00 New York time), but nothing runs `run_channel.py` on a timer yet.
+Each channel signs in to YouTube with its own login, kept apart from the
+finance channel's `youtube_token.json`:
+
+```bash
+python3 auth_youtube.py --channel psych       # once; writes data/channels/psych/youtube_token.json
+python3 run_channel.py psych --upload         # render, then upload
+python3 run_channel.py psych --publish data/channels/psych/videos/<slug>   # upload one already made
+```
+
+In the browser, sign in with the Google account that owns Psychology Shorts and,
+for a brand channel, pick it when Google asks which channel to use.
+`PSYCH_YOUTUBE_TOKEN` points to the login file if you keep it elsewhere; a
+channel set to the finance channel's file is refused, so a psychology video can
+never land on Capital Architects.
+
+The video goes up private and is scheduled for the channel's next free publish
+slot (12:00, 15:00 or 19:00 New York time, daylight saving included) from
+tomorrow on, skipping slots already taken by scheduled videos. Title,
+description and tags come from `metadata.json`, and `thumbnail.jpg` is set when
+YouTube allows it. `upload.json` in the video folder records the video id and
+publish time; a folder with one is never uploaded again. With `--upload` and no
+login, the run stops before rendering and says how to sign in.
+
+### Schedule
+
+`openclaw_psych_task.yaml` runs `run_channel.py psych --upload` once a day
+(21:30 IST, morning in New York). Sign in and do one run by hand first, then
+`openclaw register openclaw_psych_task.yaml`.
 
 ## Adding a channel
 

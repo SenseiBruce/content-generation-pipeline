@@ -8,6 +8,12 @@ run_channel.py — make a video for one of the extra channels.
     python3 run_channel.py psych --plan-only              # stop at plan.json to review
     python3 run_channel.py psych --from-video-studio vault/scripts/latest.json
     python3 run_channel.py psych --vault ../video-studio/vault/scripts   # check old scripts
+    python3 run_channel.py psych --upload                 # render, then upload to its channel
+    python3 run_channel.py psych --publish data/channels/psych/videos/<slug>   # upload one
+
+Uploads use the channel's own YouTube login (python3 auth_youtube.py --channel psych),
+never the finance channel's. A video goes up private and publishes at the channel's
+next free slot from tomorrow on; upload.json records it so it is never sent twice.
 
 Outputs land in data/channels/<channel>/videos/<slug>/: the studio's final.mp4 and
 friends, plus script.json (what was written) and metadata.json (title,
@@ -19,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -27,7 +34,9 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
+from agents import publisher
 from channels import CHANNELS, get_channel, scriptwriter, topics, video_studio
+from channels.base import Channel
 from channels.topics import Topic
 from studio import director, voice
 from studio.run import Options, render, save_plan
@@ -50,6 +59,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--no-llm", action="store_true", help="no LLM: template script, rule-based prompts"
     )
     p.add_argument("--out", type=Path, help="output root (default: data/channels/<key>/videos)")
+    p.add_argument(
+        "--upload", action="store_true", help="upload to the channel's YouTube after rendering"
+    )
+    p.add_argument(
+        "--publish", type=Path, metavar="FOLDER", help="upload an already rendered video and stop"
+    )
     return p.parse_args(argv)
 
 
@@ -92,6 +107,69 @@ def vault_report(folder: Path) -> str:
     return "\n".join(lines)
 
 
+def login_problem(channel: Channel) -> str:
+    """Why this channel can't upload yet, or "" when it can."""
+    token = channel.token_file
+    if token.resolve() == publisher.TOKEN_FILE.resolve():
+        return (
+            f"{channel.display_name} is set to use the finance channel's login "
+            f"({token.name}); give it its own with {channel.key.upper()}_YOUTUBE_TOKEN."
+        )
+    if not token.exists():
+        return (
+            f"{channel.display_name} has no YouTube login yet. Sign in once with: "
+            f"python3 auth_youtube.py --channel {channel.key}"
+        )
+    return ""
+
+
+def publish_folder(channel: Channel, folder: Path) -> int:
+    """Upload one rendered video folder with the channel's own login."""
+    final, meta_path, record = (
+        folder / "final.mp4",
+        folder / "metadata.json",
+        folder / "upload.json",
+    )
+    if not final.exists() or not meta_path.exists():
+        print(f"error: {folder} needs final.mp4 and metadata.json", file=sys.stderr)
+        return 2
+    if record.exists():
+        done = json.loads(record.read_text(encoding="utf-8"))
+        print(f"Already uploaded: {done.get('url', done.get('video_id'))}; not sending it again.")
+        return 0
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta.get("channel") and meta["channel"] != channel.key:
+        print(f"error: {folder} was made for channel '{meta['channel']}'", file=sys.stderr)
+        return 2
+    problem = login_problem(channel)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 4
+    thumb = folder / "thumbnail.jpg"
+    result = publisher.upload_channel_video(
+        final, meta, channel.token_file, thumb if thumb.exists() else None
+    )
+    if not result:
+        print("Upload failed; see the log above. Nothing was recorded.", file=sys.stderr)
+        return 5
+    url = f"https://youtu.be/{result['video_id']}"
+    record.write_text(
+        json.dumps(
+            {
+                "channel": channel.key,
+                "video_id": result["video_id"],
+                "url": url,
+                "publish_at": result["publish_at"],
+                "uploaded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"Uploaded {url}, private until {result['publish_at']} (UTC)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.list:
@@ -109,6 +187,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc.args[0]}", file=sys.stderr)
         return 2
     use_llm = not args.no_llm
+
+    if args.publish:
+        return publish_folder(channel, args.publish)
+    if args.upload and not args.plan_only:
+        problem = login_problem(channel)
+        if problem:  # say so before spending anything on a render
+            print(problem, file=sys.stderr)
+            return 4
 
     if args.from_video_studio:
         data = video_studio.load(args.from_video_studio)
@@ -148,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nFinal video: {result.final}")
     print(f"Metadata:    {folder / 'metadata.json'}")
     print(f"Length: {result.duration:.1f}s, {len(result.plan.scenes)} scenes")
+    if args.upload:
+        return publish_folder(channel, folder)
     return 0
 
 
