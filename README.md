@@ -19,6 +19,25 @@ License: [MIT](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) for the offline 
 
 ---
 
+## Script → Video (`make_video.py`)
+
+Turn any script (for example one written by ChatGPT) into a finished video with
+AI voiceover, AI visuals, motion and word-highlighted captions:
+
+```bash
+python3 make_video.py --check                              # confirm ElevenLabs/Kling keys
+python3 make_video.py examples/sample_script.md            # vertical Short
+python3 make_video.py my_script.txt --aspect 16:9 --animate fal
+```
+
+It writes `final.mp4`, a caption-free `clean.mp4` for adding sound effects in
+an editor, `voiceover.wav`, `captions.srt` and a `timeline.json` with the
+script's SFX cues to `data/videos/<slug>/`. Works with no API keys (free Edge
+voices + Pollinations images); add keys in `.env` for better providers. Full
+details, provider list and design notes: [docs/script-to-video.md](docs/script-to-video.md).
+
+---
+
 ## Folder Structure
 
 ```

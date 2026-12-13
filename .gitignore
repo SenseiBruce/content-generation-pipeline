@@ -46,3 +46,4 @@ logs/
 .vscode/
 *.sw?
 .mypy_cache/
+data/videos/
