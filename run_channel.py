@@ -11,12 +11,14 @@ run_channel.py — make a video for one of the extra channels.
     python3 run_channel.py psych --upload                 # render, then upload to its channel
     python3 run_channel.py psych --publish data/channels/psych/videos/<slug>   # upload one
     python3 run_channel.py psych --stats                  # views and watch share per upload
+    python3 run_channel.py psych --dropoff                # which scene loses viewers
 
 Uploads use the channel's own YouTube login (python3 auth_youtube.py --channel psych),
 never the finance channel's. A video goes up private and publishes at the channel's
 next free slot from tomorrow on; upload.json records it so it is never sent twice.
 --stats (and every --upload run, before it picks a topic) reads each upload's results
 into performance.json, which steers the next topic toward what does well.
+--dropoff maps each upload's audience-retention curve onto its scenes.
 
 Outputs land in data/channels/<channel>/videos/<slug>/: the studio's final.mp4 and
 friends, plus script.json (what was written) and metadata.json (title,
@@ -38,7 +40,15 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env")
 
 from agents import publisher
-from channels import CHANNELS, analytics, get_channel, scriptwriter, topics, video_studio
+from channels import (
+    CHANNELS,
+    analytics,
+    dropoff,
+    get_channel,
+    scriptwriter,
+    topics,
+    video_studio,
+)
 from channels.base import Channel
 from channels.topics import Topic
 from studio import costs, director, voice
@@ -76,6 +86,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--stats", action="store_true", help="fetch each upload's YouTube results and stop"
+    )
+    p.add_argument(
+        "--dropoff",
+        action="store_true",
+        help="show where viewers stop watching each upload, scene by scene, and stop",
     )
     return p.parse_args(argv)
 
@@ -200,6 +215,24 @@ def show_stats(channel: Channel) -> int:
     return 0
 
 
+def show_dropoff(channel: Channel) -> int:
+    """Map each public upload's retention curve onto its scenes and print the report."""
+    if not analytics.find_uploads(channel):
+        print(f"{channel.display_name} has no uploads yet.")
+        return 0
+    problem = login_problem(channel)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 4
+    try:
+        report = dropoff.analyze(channel)
+    except Exception as exc:  # noqa: BLE001 - network, auth or API errors
+        print(f"Could not read YouTube retention: {exc}", file=sys.stderr)
+        return 5
+    print(dropoff.format_report(report))
+    return 0
+
+
 def refresh_quietly(channel: Channel) -> None:
     """Update results before picking a topic; a failure here never stops the video."""
     if not analytics.find_uploads(channel):
@@ -231,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stats:
         return show_stats(channel)
+    if args.dropoff:
+        return show_dropoff(channel)
     if args.publish:
         return publish_folder(channel, args.publish)
     if args.upload and not args.plan_only:

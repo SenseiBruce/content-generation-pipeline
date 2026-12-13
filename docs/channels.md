@@ -105,6 +105,29 @@ now asks for. A login made before this change works for views, likes and
 comments; to add watch share, enable the YouTube Analytics API for your Google
 Cloud project and run `python3 auth_youtube.py --channel psych` again.
 
+### Where viewers leave
+
+```bash
+python3 run_channel.py psych --dropoff
+```
+
+For each public upload, this reads YouTube's audience-retention curve (the
+share of viewers still watching at each point) and lines it up with the
+scenes in the video's `timeline.json`. It prints, worst hook first:
+
+* how many are still watching three seconds in, and how many reach the end
+* the scene that loses the most viewers, with its narration
+
+and, across the channel, the average three-second hold and the average drop
+for scene 1, 2, 3 and 4. Psychology Shorts always uses the same four beats, so
+that line shows which beat to rework. Each video's numbers and full curve are
+saved to `retention.json` in its folder, and the channel summary to
+`data/channels/psych/dropoff.json`.
+
+It needs the same YouTube Analytics permission as the results above, and
+YouTube only shares a curve once a video has had some views, usually a day or
+two after it goes public. Videos without one are listed as skipped.
+
 ### Schedule
 
 `openclaw_psych_task.yaml` runs `run_channel.py psych --upload` once a day
