@@ -3,6 +3,10 @@
 Every stage caches its output in the project folder (``data/videos/<slug>/``),
 keyed on its inputs, so a re-run after editing ``plan.json`` only regenerates
 the scenes that changed.
+
+Each render also writes ``cost.json``: what the voice, images and motion cost,
+priced from ``studio/rates.json``. With ``max_cost`` set, a render whose
+from-scratch estimate is over the limit stops before any paid call.
 """
 
 from __future__ import annotations
@@ -12,10 +16,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from pipeline.logger import get_logger
-from studio import assemble, captions, director, thumbnail, visuals, voice
+from studio import assemble, captions, costs, director, thumbnail, visuals, voice
 from studio.models import SceneAudio, SceneTiming, VideoPlan
 from studio.parser import parse_script
 
@@ -39,6 +43,7 @@ class Options:
     workers: int = 4
     thumbnail: bool = True  # write thumbnail.jpg from the first scene's image
     cta: str = ""  # optional call-to-action badge on the thumbnail
+    max_cost: Optional[float] = None  # USD; stop before rendering if the estimate is higher
 
 
 @dataclass
@@ -51,6 +56,7 @@ class Result:
     duration: float
     providers: Dict[str, str] = field(default_factory=dict)
     thumbnail: Optional[Path] = None
+    cost: Dict[str, Any] = field(default_factory=dict)
 
 
 def plan_from_script(
@@ -78,16 +84,33 @@ def _rel(path: Path, folder: Path) -> str:
         return str(path)
 
 
-def _make_image(plan: VideoPlan, i: int, assets: Path, provider: str) -> Path:
+def _make_image(plan: VideoPlan, i: int, assets: Path, provider: str) -> Tuple[Path, str]:
+    """The scene's still, and the provider that actually made it."""
     prompt = director.image_prompt(plan, i)
     scene = plan.scenes[i]
     try:
-        return visuals.generate_image(prompt, scene.id, plan.aspect_ratio, assets, provider)
+        return visuals.generate_image(
+            prompt, scene.id, plan.aspect_ratio, assets, provider
+        ), provider
     except Exception as exc:  # noqa: BLE001
         if provider in ("pollinations", "placeholder"):
             raise
         log.warning("Scene %d: %s failed (%s); trying pollinations.", scene.id, provider, exc)
-        return visuals.generate_image(prompt, scene.id, plan.aspect_ratio, assets, "pollinations")
+        path = visuals.generate_image(prompt, scene.id, plan.aspect_ratio, assets, "pollinations")
+        return path, "pollinations"
+
+
+def estimate_cost(plan: VideoPlan, opts: Options) -> Dict[str, Any]:
+    """What rendering ``plan`` from scratch would cost with the providers ``opts`` pick."""
+    providers = {
+        "tts": voice.pick_provider(opts.tts),
+        "images": visuals.pick_image_provider(opts.images),
+        "animate": visuals.pick_animator(opts.animate),
+    }
+    return {
+        "providers": providers,
+        **costs.summarize(costs.estimate(plan, providers), opts.max_cost),
+    }
 
 
 def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
@@ -104,6 +127,12 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     providers = {"tts": tts, "images": img, "animate": animator}
     log.info("Providers: voice=%s images=%s motion=%s", tts, img, animator)
     n = len(plan.scenes)
+    rates = costs.load_rates()
+    max_cost = opts.max_cost if opts.max_cost is not None else costs.max_cost_from_env()
+    planned = costs.summarize(costs.estimate(plan, providers, rates), max_cost)
+    log.info("Estimated cost from scratch: $%.2f", planned["full_render"])
+    costs.check_budget(planned, max_cost)
+    already = {p.name for p in assets.iterdir()}  # anything here is reused, not paid for
 
     # 1. Voiceover and images run in parallel; both are network-bound.
     with ThreadPoolExecutor(max_workers=max(opts.workers, 1)) as pool:
@@ -114,7 +143,8 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
         image_jobs = [pool.submit(_make_image, plan, i, assets, img) for i in range(n)]
         audios: List[SceneAudio] = [j.result() for j in audio_jobs]
         log.info("Voiceover ready for %d scenes", n)
-        images: List[Path] = [j.result() for j in image_jobs]
+        made = [j.result() for j in image_jobs]
+        images: List[Path] = [path for path, _ in made]
         log.info("Images ready for %d scenes", n)
 
     # 2. Timing comes from the voice.
@@ -179,6 +209,34 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
         final.write_bytes(clean.read_bytes())
 
     total = round(sum(lengths), 3)
+    items: List[costs.Item] = []
+    for i, s in enumerate(plan.scenes):
+        items.append(
+            costs.voice_item(
+                tts,
+                s.id,
+                len(voice.spoken_text(s.narration)),
+                audios[i].duration,
+                rates,
+                cached=Path(audios[i].path).name in already,
+            )
+        )
+        items.append(
+            costs.image_item(
+                made[i][1], s.id, plan.aspect_ratio, rates, cached=images[i].name in already
+            )
+        )
+        clip = motion[i]
+        if clip is not None:
+            items.append(
+                costs.motion_item(
+                    animator, s.id, clip_lengths[i], rates, cached=clip.name in already
+                )
+            )
+    spent = costs.summarize(items, max_cost)
+    (folder / "cost.json").write_text(
+        json.dumps(costs.to_json(items, spent), indent=2), encoding="utf-8"
+    )
     timeline = folder / "timeline.json"
     timeline.write_text(
         json.dumps(
@@ -189,6 +247,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                 "fps": assemble.FPS,
                 "duration": total,
                 "providers": providers,
+                "cost": {k: v for k, v in spent.items() if k != "max_cost"},
                 "scenes": [
                     SceneTiming(
                         id=s.id,
@@ -214,9 +273,14 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     )
     thumb = _make_thumbnail(plan, images[0], folder, opts) if opts.thumbnail else None
     log.info(
-        "Done in %.0fs: %s (%.1fs video, %d scenes)", time.monotonic() - started, final, total, n
+        "Done in %.0fs: %s (%.1fs video, %d scenes). %s",
+        time.monotonic() - started,
+        final,
+        total,
+        n,
+        costs.format_line(spent),
     )
-    return Result(folder, plan, final, clean, timeline, total, providers, thumb)
+    return Result(folder, plan, final, clean, timeline, total, providers, thumb, spent)
 
 
 def _make_thumbnail(plan: VideoPlan, image: Path, folder: Path, opts: Options) -> Optional[Path]:

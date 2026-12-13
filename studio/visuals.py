@@ -20,7 +20,6 @@ Animation (``--animate``):
 from __future__ import annotations
 
 import base64
-import math
 import os
 import random
 import time
@@ -340,9 +339,11 @@ def _animate_fal(
 ) -> Path:
     """fal.ai image-to-video (Wan 2.2 by default)."""
     model = os.getenv("STUDIO_FAL_VIDEO_MODEL", DEFAULT_FAL_VIDEO_MODEL)
-    fps = 16
+    from studio.costs import FAL_FPS, fal_frames
+
+    fps = FAL_FPS
     # Wan accepts 17-161 frames (~1-10s at 16fps). Longer scenes are slowed or held.
-    frames = min(161, max(17, int(math.ceil(duration * fps)) + 1))
+    frames = fal_frames(duration)
     out = (
         out_dir
         / f"motion_{scene_id:02d}_{short_hash(model, image.name, motion_prompt, frames)}.mp4"

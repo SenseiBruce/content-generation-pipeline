@@ -41,6 +41,12 @@ Gemini when `GEMINI_API_KEY` is set. Make one by hand with
 `python3 -m studio.thumbnail frame.png "Title" --out thumb.jpg`. See
 [docs/thumbnails.md](docs/thumbnails.md).
 
+Costs: every render writes `cost.json` with what the voice, images and motion
+cost. `--estimate` prices a script without making anything, `--max-cost 2`
+(or `STUDIO_MAX_COST`) refuses a render estimated above $2 before any paid
+call, and `python3 scripts/video_costs.py` totals every video. See
+[docs/costs.md](docs/costs.md).
+
 ---
 
 ## Second channel (`run_channel.py`)
