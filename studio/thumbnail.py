@@ -330,7 +330,10 @@ def fit_title(
     probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     for lines_wanted in (1, 2, 3):
         chars = max(len(title) // lines_wanted + 2, 4)
-        lines = _wrap(title, chars)[:3]
+        lines = _wrap(title, chars)
+        while len(lines) > 3:  # never drop words: widen the lines instead
+            chars += 2
+            lines = _wrap(title, chars)
         size = int(box_h / max(len(lines), 1) * 0.9 * scale)
         while size > 18:
             font = load_font(size)

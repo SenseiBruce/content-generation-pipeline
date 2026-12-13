@@ -140,6 +140,13 @@ def test_calmest_band_avoids_busy_areas():
     assert thumbnail.calmest_band(img) == 2
 
 
+def test_fit_title_keeps_every_word():
+    title = "Abcdefghi " * 7  # seven long words, 70 characters
+    lines, _ = thumbnail.fit_title(title.strip(), (600, 200))
+    assert len(lines) <= 3
+    assert " ".join(lines).split() == title.upper().split()
+
+
 def test_fit_title_fits_box():
     lines, font = thumbnail.fit_title("The five second rule that beats procrastination", (600, 200))
     assert 1 <= len(lines) <= 3
