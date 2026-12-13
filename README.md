@@ -38,6 +38,26 @@ details, provider list and design notes: [docs/script-to-video.md](docs/script-t
 
 ---
 
+## Second channel (`run_channel.py`)
+
+The same studio now runs a second channel, **Psychology Shorts**: 50-second
+explainers on psychology and NLP techniques for a US audience, ported from the
+video-studio repo.
+
+```bash
+python3 run_channel.py --list                 # channels and how many concepts are left
+python3 run_channel.py psych                  # pick a topic, write the script, render
+python3 run_channel.py psych --plan-only      # stop at plan.json to review it first
+python3 run_channel.py psych --from-video-studio path/to/latest.json
+```
+
+Videos land in `data/channels/psych/videos/<slug>/` with a `metadata.json`
+(title, description, tags, suggested publish times). Uploading is not wired up
+for this channel yet, because it needs its own YouTube login. Details in
+[docs/channels.md](docs/channels.md).
+
+---
+
 ## Folder Structure
 
 ```

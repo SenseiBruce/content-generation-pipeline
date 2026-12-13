@@ -47,3 +47,4 @@ logs/
 *.sw?
 .mypy_cache/
 data/videos/
+data/channels/

@@ -7,6 +7,7 @@
 - `scripts/count_winning_keywords.py` prints how many `winning_keywords` are in `data/analytics_feedback.json`
 - `--dry-run` produces videos locally and skips YouTube upload (and does not mark stories as seen)
 - `--max-stories N` caps how many approved scripts are produced in a run
+- `run_channel.py` + `channels/`: a second channel, Psychology Shorts (50-second psychology and NLP explainers for a US audience), ported from the video-studio repo. Picks a topic (a Google Trends search with an honest psychology angle, else the next of its concepts), writes a four-beat script, renders through the studio and writes `metadata.json` for upload. `--from-video-studio` renders old video-studio scripts; `--vault` checks a folder of them. See `docs/channels.md`.
 
 ### Fixed
 - `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together
