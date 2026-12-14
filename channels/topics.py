@@ -4,6 +4,10 @@ video-studio scraped Google Trends (US) and forced every trend into an NLP lesso
 Here the model is asked to *decline* a trend that has no honest psychology angle,
 and the channel's own concept list is the fallback, so it never runs dry. Topics
 already made are remembered in ``data/channels/<key>/state.json``.
+
+Once uploads have results (``run_channel.py <key> --stats``, see channels/analytics.py),
+the picker is told which concepts did best and worst, and when every concept has been
+made the cycle starts again from the best performers.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from channels import llm
+from channels import analytics, llm
 from channels.base import Channel
 from pipeline import http_client
 
@@ -29,6 +33,8 @@ You get today's trending searches and the channel's own concept list.
 Pick ONE trend only if it has a genuine, non-exploitative link to a concept
 (no tragedies, deaths, crimes, elections, medical news or real people's private lives).
 Otherwise pick the first unused concept and set "trend" to null.
+If the channel's results are given, prefer an unused concept close in kind to
+its best performers and avoid ones like its weakest, unless a trend fits better.
 Answer as JSON: {{"trend": string|null, "concept": string, "angle": string}}
 where "angle" is one sentence on what the viewer will learn."""
 
@@ -83,10 +89,17 @@ def record_used(channel: Channel, topic: Topic, video: str = "") -> None:
     (channel.data_dir / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
+PERFORMANCE_MAX_AGE_DAYS = 30  # older results are too stale to steer by
+
+
 def unused_concepts(channel: Channel) -> List[str]:
     used = {str(u.get("concept", "")).lower() for u in load_state(channel)["used"]}
     fresh = [c for c in channel.topics if c.lower() not in used]
-    return fresh or list(channel.topics)  # every concept used: start the cycle again
+    if fresh:
+        return fresh
+    # Every concept used: start the cycle again, best performers first.
+    perf = analytics.load(channel, PERFORMANCE_MAX_AGE_DAYS)
+    return analytics.concept_order(perf, list(channel.topics))
 
 
 def pick(channel: Channel, use_llm: bool = True, trends: Optional[List[str]] = None) -> Topic:
@@ -99,10 +112,15 @@ def pick(channel: Channel, use_llm: bool = True, trends: Optional[List[str]] = N
         return fallback
     if trends is None:
         trends = fetch_trends(channel.trends_geo)
+    context: Dict[str, Any] = {"trends": trends, "unused_concepts": concepts[:40]}
+    best, worst = analytics.best_and_worst(analytics.load(channel, PERFORMANCE_MAX_AGE_DAYS))
+    if worst:  # only with enough results to compare
+        context["best_performers"] = [_brief(b) for b in best]
+        context["weakest"] = [_brief(w) for w in worst]
     try:
         answer = llm.ask_json(
             PICK_PROMPT.format(name=channel.name, niche=channel.niche, audience=channel.audience),
-            json.dumps({"trends": trends, "unused_concepts": concepts[:40]}),
+            json.dumps(context),
             temperature=0.4,
         )
     except Exception as exc:  # noqa: BLE001 - any LLM failure falls back
@@ -112,3 +130,10 @@ def pick(channel: Channel, use_llm: bool = True, trends: Optional[List[str]] = N
     trend = answer.get("trend")
     trend = str(trend).strip() if trend and str(trend).strip() in trends else None
     return Topic(concept=concept, trend=trend, angle=str(answer.get("angle") or "").strip())
+
+
+def _brief(row: Dict[str, Any]) -> Dict[str, Any]:
+    out = {"concept": row["concept"], "videos": row["videos"], "views": row["views"]}
+    if row.get("avg_view_percentage") is not None:
+        out["watched_percent"] = row["avg_view_percentage"]
+    return out
