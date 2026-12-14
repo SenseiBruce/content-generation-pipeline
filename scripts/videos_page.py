@@ -7,9 +7,11 @@ python3 scripts/videos_page.py --json          # the same facts as JSON
 
 Reads only what renders already leave in each folder (timeline.json, cost.json,
 metadata.json, upload.json, stats.json, thumbnail.jpg), under data/videos and
-every data/channels/<key>/videos. Nothing is fetched or uploaded. Videos play
-straight from the page, so it is quick to watch a night's batch and see which
-ones are still waiting to go up.
+every data/channels/<key>/videos, plus the Capital Architects pipeline's flat
+renders in data/output (<hash>_<name>_final.mp4, titled from its script in
+data/approved or data/archive; a script in data/archive means it went up).
+Nothing is fetched or uploaded. Videos play straight from the page, so it is
+quick to watch a night's batch and see which ones are still waiting to go up.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from typing import Any, Dict, List, Optional
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ROOTS = [PROJECT_ROOT / "data" / "videos", PROJECT_ROOT / "data" / "channels"]
 DEFAULT_OUT = PROJECT_ROOT / "data" / "videos.html"
+PIPELINE_OUTPUT = PROJECT_ROOT / "data" / "output"
 
 
 def _read(path: Path) -> Dict[str, Any]:
@@ -93,8 +96,41 @@ def describe(folder: Path) -> Dict[str, Any]:
     }
 
 
-def collect(roots: List[Path]) -> List[Dict[str, Any]]:
+def describe_pipeline_video(video: Path, data_dir: Path) -> Dict[str, Any]:
+    """A run_pipeline.py render: a flat MP4 with its script kept elsewhere."""
+    story_hash = video.stem.split("_")[0]
+    archived = data_dir / "archive" / f"approved_{story_hash}.json"
+    approved = data_dir / "approved" / f"approved_{story_hash}.json"
+    script = _read(archived) or _read(approved)
+    name = video.stem[len(story_hash) + 1 :].removesuffix("_final").replace("_", " ")
+    thumb = video.with_name(f"{video.stem}_thumbnail.jpg")
+    made = datetime.fromtimestamp(video.stat().st_mtime, timezone.utc)
+    scenes = script.get("scenes")
+    return {
+        "folder": str(video.parent),
+        "title": str(script.get("title") or name or video.stem),
+        "channel": "Capital Architects (run_pipeline)",
+        "made_at": made.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "duration": None,
+        "scenes": len(scenes) if isinstance(scenes, list) else 0,
+        "aspect_ratio": "9:16",
+        "cost": None,
+        "loudness_lufs": None,
+        "video": str(video),
+        "thumbnail": str(thumb) if thumb.exists() else None,
+        "uploaded": archived.exists(),
+        "url": None,
+        "publish_at": None,
+        "views": None,
+        "watched_percent": None,
+    }
+
+
+def collect(roots: List[Path], pipeline_output: Optional[Path] = None) -> List[Dict[str, Any]]:
     rows = [describe(f) for f in find_folders(roots)]
+    if pipeline_output is not None and pipeline_output.is_dir():
+        for video in sorted(pipeline_output.glob("*_final.mp4")):
+            rows.append(describe_pipeline_video(video, pipeline_output.parent))
     return sorted(rows, key=lambda r: r["made_at"], reverse=True)
 
 
@@ -206,7 +242,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="page to write")
     parser.add_argument("--json", action="store_true", help="print the facts as JSON instead")
     args = parser.parse_args(argv)
-    rows = collect(args.root or DEFAULT_ROOTS)
+    rows = collect(args.root or DEFAULT_ROOTS, None if args.root else PIPELINE_OUTPUT)
     if args.json:
         print(json.dumps(rows, indent=2))
         return 0

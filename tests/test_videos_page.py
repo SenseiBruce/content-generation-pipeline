@@ -81,3 +81,23 @@ def test_main_writes_page_and_json(tmp_path: Path, capsys):
 def test_empty(tmp_path: Path):
     text = videos_page.render_page([], tmp_path / "p.html")
     assert "No rendered videos yet." in text
+
+
+def test_finance_pipeline_renders_are_listed(tmp_path: Path):
+    data = tmp_path / "data"
+    out = data / "output"
+    out.mkdir(parents=True)
+    (out / "ab12_Gold_rally_final.mp4").write_bytes(b"\0")
+    (out / "ab12_Gold_rally_final_thumbnail.jpg").write_bytes(b"\0")
+    (out / "cd34_SIP_tips_final.mp4").write_bytes(b"\0")
+    (data / "archive").mkdir()
+    (data / "archive" / "approved_ab12.json").write_text(
+        json.dumps({"title": "Gold hits a record", "scenes": [{}, {}, {}]})
+    )
+    rows = videos_page.collect([], out)
+    by_title = {r["title"]: r for r in rows}
+    assert by_title["Gold hits a record"]["uploaded"] is True
+    assert by_title["Gold hits a record"]["scenes"] == 3
+    assert by_title["Gold hits a record"]["thumbnail"].endswith("_thumbnail.jpg")
+    assert by_title["SIP tips"]["uploaded"] is False  # no script in the archive
+    assert by_title["SIP tips"]["channel"] == "Capital Architects (run_pipeline)"
