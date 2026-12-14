@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.from_plan:
         plan = VideoPlan.model_validate(json.loads(args.from_plan.read_text(encoding="utf-8")))
-        if any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
+        if not args.review and any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
             plan = director.direct(plan, use_llm=opts.use_llm)
         folder = args.from_plan.resolve().parent
     else:
@@ -142,8 +142,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.script == "-"
             else Path(args.script).read_text(encoding="utf-8")
         )
+        # A review only reads the narration and title, so it never asks the
+        # LLM art director (which can be a paid call).
         plan = plan_from_script(
-            text, title=args.title, aspect_ratio=args.aspect, use_llm=opts.use_llm
+            text,
+            title=args.title,
+            aspect_ratio=args.aspect,
+            use_llm=opts.use_llm and not args.review,
         )
         folder = args.out / plan.slug
 

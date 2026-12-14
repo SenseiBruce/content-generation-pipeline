@@ -58,3 +58,22 @@ def test_cli_review(tmp_path: Path, capsys):
     out = capsys.readouterr().out
     assert out.startswith("About ") and "scenes" in out
     assert not (tmp_path / "tiny-test").exists()  # nothing written
+
+
+def test_cli_review_never_calls_llm(tmp_path: Path, capsys, monkeypatch):
+    """--review stays free: no LLM art direction even when a key is set."""
+    from studio import director
+
+    calls = []
+    real = director.direct
+
+    def spy(plan, use_llm=True, **kw):
+        calls.append(use_llm)
+        return real(plan, use_llm=False, **kw)
+
+    monkeypatch.setattr(director, "direct", spy)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    script = tmp_path / "s.txt"
+    script.write_text("Title: Tiny test\n\nThe light never sleeps.\n")
+    assert make_video.main([str(script), "--review", "--out", str(tmp_path)]) == 0
+    assert True not in calls
