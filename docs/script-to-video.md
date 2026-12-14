@@ -112,11 +112,47 @@ Output in `data/videos/<slug>/`:
 * `clean.mp4`: no captions; import into the editor to lay SFX
 * `voiceover.wav`, `captions.srt`, `captions.ass`
 * `timeline.json`: each scene's start/end, plus `sfx_cues` from the script's SFX lines
+* `timeline.fcpxml`, `timeline.edl`, `sfx_markers.edl`: the same timeline for an editor (see below)
 * `plan.json`: the editable plan; re-running regenerates only changed scenes
+
+### Opening it in an editor
+
+Every render writes three editor files next to `clean.mp4`, so the SFX pass
+starts with the scenes cut and every SFX note from the script marked at its
+moment:
+
+* **DaVinci Resolve:** File > Import > Timeline, pick `timeline.fcpxml`. The
+  clip is cut at each scene, with a marker per scene and per SFX note.
+  (Or import `timeline.edl`, then Timeline > Import > Timeline Markers from
+  EDL with `sfx_markers.edl`.)
+* **Final Cut Pro:** File > Import > XML, pick `timeline.fcpxml`.
+* **Premiere Pro:** File > Import, pick `timeline.edl`. Each scene is an event;
+  the narration and SFX notes are in its comments.
+
+The files point at `clean.mp4` by its full path. After moving or copying the
+folder to another computer, write them again there:
+
+```bash
+python3 make_video.py --export-timeline data/videos/<slug>
+```
+
+### Sound level
+
+Every render brings the soundtrack to -14 LUFS with peaks under -1.5 dB, the
+level YouTube plays videos at, so a quiet voice no longer sounds weak next to
+other Shorts and a loud one isn't turned down and flattened. It is a two-pass
+`loudnorm`, so the level is changed evenly rather than squeezed. With
+`--music`, the music dips about 12 dB while the voice speaks and comes back up
+in the pauses. `timeline.json` records the target and what was measured under
+`loudness`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `STUDIO_LOUDNESS` | `-14` | target in LUFS; `off` leaves the level as it is |
+| `STUDIO_MUSIC_DUCK` | `1` | `0` keeps the music at one level under the voice |
 
 ### Next steps (not built yet)
 
 * AI background music (e.g. ElevenLabs Music or an open model) instead of `--music file`.
-* Export an FCPXML / EDL timeline with SFX markers so Resolve or Premiere opens it directly.
 * Driving an editor (e.g. Artcraft) remotely for the SFX pass.
 * Character consistency via reference images (Gemini image editing or FLUX Kontext) for scripts with a recurring person.

@@ -211,6 +211,7 @@ def metadata(data: Dict[str, Any], channel: Channel) -> Dict[str, Any]:
         "timezone": channel.timezone,
         "publish_slots": list(channel.publish_slots),
         "background_music": _str(data, "background_music"),
+        "concept": concept,
     }
 
 

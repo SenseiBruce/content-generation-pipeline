@@ -78,6 +78,59 @@ YouTube allows it. `upload.json` in the video folder records the video id and
 publish time; a folder with one is never uploaded again. With `--upload` and no
 login, the run stops before rendering and says how to sign in.
 
+### Results
+
+```bash
+python3 run_channel.py psych --stats          # fetch each upload's results and print the ranking
+```
+
+This reads every `upload.json` under `data/channels/psych/`, asks YouTube for
+each video's views, likes and comments and, when the login allows it, the
+average share of the video people watched (YouTube Analytics). It writes
+`stats.json` in each video folder (with a history of every fetch) and
+`data/channels/psych/performance.json` for the channel. Every `--upload` run
+does the same before it picks a topic; if that fails, the video is still made.
+
+Score per video: views x share watched, plus 5 per like and 10 per comment.
+Without a watch share the channel's average is used (50% if none is known).
+Videos scheduled but not public yet are listed but not ranked.
+
+With results for at least three concepts, the topic picker is told the best
+and weakest concepts and leans toward the first. When every concept has been
+made, the next cycle starts with the best performers. Results older than 30
+days are ignored.
+
+Watch share needs the YouTube Analytics permission, which `auth_youtube.py`
+now asks for. A login made before this change works for views, likes and
+comments; to add watch share, enable the YouTube Analytics API for your Google
+Cloud project and run `python3 auth_youtube.py --channel psych` again.
+
+### Where viewers leave
+
+```bash
+python3 run_channel.py psych --dropoff
+```
+
+For each public upload, this reads YouTube's audience-retention curve and
+lines it up with the scenes in the video's `timeline.json`. The curve is
+YouTube's watch ratio: how many times each moment was played, divided by the
+video's views. It reads roughly as the share still watching, but it can go
+above 100% where people rewind, and those scenes are marked as rewatched. It
+prints, worst hook first:
+
+* the watch ratio three seconds in, and at the end
+* the scene with the biggest drop, with its narration
+
+and, across the channel, the average three-second hold and the average drop
+for scene 1, 2, 3 and 4. Psychology Shorts always uses the same four beats, so
+that line shows which beat to rework. Each video's numbers and full curve are
+saved to `retention.json` in its folder, and the channel summary to
+`data/channels/psych/dropoff.json`.
+
+It needs the same YouTube Analytics permission as the results above, and
+YouTube only shares a curve once a video has had some views, usually a day or
+two after it goes public. Videos without one are listed as skipped.
+
 ### Schedule
 
 `openclaw_psych_task.yaml` runs `run_channel.py psych --upload` once a day

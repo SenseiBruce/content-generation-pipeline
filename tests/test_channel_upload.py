@@ -296,3 +296,19 @@ def test_upload_after_render(tmp_root, monkeypatch):
     assert uploads == ["psych"]
     records = list((tmp_root / "data/channels/psych/videos").glob("*/upload.json"))
     assert len(records) == 1
+
+
+def test_upload_channel_video_keeps_tags_within_youtube_limit(tmp_path, monkeypatch, fake_google):
+    yt = _YouTube()
+    monkeypatch.setattr(publisher, "_get_youtube_client", lambda token_file: yt)
+    monkeypatch.setattr(publisher, "_fetch_occupied_slots", lambda youtube: set())
+    meta = json.loads((_video_folder(tmp_path) / "metadata.json").read_text())
+    meta["tags"] = [f"a long psychology tag {i}" for i in range(60)]
+    meta["title"] = "Why we <anchor> on the first number " * 4
+    result = publisher.upload_channel_video(tmp_path / "video" / "final.mp4", meta, tmp_path / "t")
+    assert result is not None
+    snippet = yt.sink["body"]["snippet"]
+    assert len(snippet["title"]) <= 100 and "<" not in snippet["title"]
+    from pipeline.youtube_meta import tags_length
+
+    assert tags_length(snippet["tags"]) <= 500
