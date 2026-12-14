@@ -153,4 +153,22 @@ def test_cli_dropoff(tmp_root, monkeypatch, capsys):
         lambda channel: real(channel, _FakeAnalytics({"AAA": _curve()}), NOW),
     )
     assert run_channel.main(["psych", "--dropoff"]) == 0
-    assert "still watching at 3 seconds" in capsys.readouterr().out
+    assert "Average watch ratio at 3 seconds" in capsys.readouterr().out
+
+
+def test_rewatched_scenes_are_marked():
+    curve = [(0.0, 1.0), (0.25, 1.3), (0.5, 0.9), (1.0, 0.5)]
+    timeline = {
+        "duration": 40,
+        "scenes": [
+            {"id": 1, "start": 0, "end": 20, "narration": "Hook"},
+            {"id": 2, "start": 20, "end": 40, "narration": "Rest"},
+        ],
+    }
+    mapped = dropoff.map_scenes(curve, timeline)
+    assert [s["rewatched"] for s in mapped["scenes"]] == [True, False]
+    text = dropoff.format_report(
+        {"results": [{**mapped, "title": "T"}], "summary": dropoff.summarize([mapped])}
+    )
+    assert "rewatched (over 100%): scene 1" in text
+    assert "still watching" not in text

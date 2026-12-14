@@ -1,12 +1,15 @@
 """Where viewers leave: YouTube's audience-retention curve, mapped onto the script's scenes.
 
-For each public upload, YouTube Analytics gives the share of viewers still
-watching at 100 points through the video (``audienceWatchRatio`` by
-``elapsedVideoTimeRatio``). The render's ``timeline.json`` says where each
-scene starts and ends, so the curve becomes:
+For each public upload, YouTube Analytics gives the audience watch ratio at
+100 points through the video (``audienceWatchRatio`` by
+``elapsedVideoTimeRatio``): how many times that moment was played, divided by
+the video's views. It is close to the share of viewers still watching, but it
+goes above 100% where people rewind and watch a part again, so the report
+calls it the watch ratio and marks those moments as rewatched. The render's
+``timeline.json`` says where each scene starts and ends, so the curve becomes:
 
-* **hook hold**: the share still watching three seconds in
-* per scene: the share watching when it starts and when it ends, and the drop
+* **hook hold**: the watch ratio three seconds in
+* per scene: the watch ratio when it starts and when it ends, and the drop
   in between, so the weakest scene is named with its narration
 * across the channel: the average hook hold, and the average drop for scene 1,
   scene 2 and so on, which for a channel with a fixed beat structure (the
@@ -38,7 +41,7 @@ HOOK_SECONDS = 3.0
 
 
 def fetch_curve(client: Any, video_id: str, start: date, end: date) -> List[Tuple[float, float]]:
-    """(fraction of the video elapsed, share of viewers watching) points, in order."""
+    """(fraction of the video elapsed, watch ratio) points, in order. A ratio can pass 1."""
     resp = (
         client.reports()
         .query(
@@ -65,7 +68,7 @@ def fetch_curve(client: Any, video_id: str, start: date, end: date) -> List[Tupl
 
 
 def watching_at(curve: List[Tuple[float, float]], ratio: float) -> Optional[float]:
-    """Share watching at a point in the video, interpolated between YouTube's samples."""
+    """Watch ratio at a point in the video, interpolated between YouTube's samples."""
     if not curve:
         return None
     if ratio <= curve[0][0]:
@@ -81,7 +84,7 @@ def _pct(value: Optional[float]) -> Optional[float]:
 
 
 def map_scenes(curve: List[Tuple[float, float]], timeline: Dict[str, Any]) -> Dict[str, Any]:
-    """Hook hold and per-scene start, end and drop, as percentages of viewers."""
+    """Hook hold and per-scene start, end and drop, as watch-ratio percentages."""
     duration = float(timeline.get("duration") or 0)
     scenes = timeline.get("scenes") or []
     if duration <= 0 or not scenes or not curve:
@@ -99,6 +102,7 @@ def map_scenes(curve: List[Tuple[float, float]], timeline: Dict[str, Any]) -> Di
                 "watching_at_start": _pct(at_start),
                 "watching_at_end": _pct(at_end),
                 "drop": _pct(None if at_start is None or at_end is None else at_start - at_end),
+                "rewatched": any(y > 1.0 for x, y in curve if start <= x <= min(end, 1.0)),
             }
         )
     weakest = max(rows, key=lambda r: r["drop"] if r["drop"] is not None else -1e9)
@@ -206,8 +210,8 @@ def format_report(report: Dict[str, Any]) -> str:
     if results:
         hook = summary.get("avg_hook_hold")
         lines.append(
-            f"{summary['videos']} videos. On average {hook}% are still watching at "
-            f"{HOOK_SECONDS:.0f} seconds."
+            f"{summary['videos']} videos. Average watch ratio at "
+            f"{HOOK_SECONDS:.0f} seconds: {hook}%."
             if hook is not None
             else f"{summary['videos']} videos."
         )
@@ -215,17 +219,21 @@ def format_report(report: Dict[str, Any]) -> str:
         if drops:
             parts = ", ".join(f"scene {n} -{d}" for n, d in drops.items())
             lines.append(
-                f"Average drop by scene (points of viewers): {parts}. "
+                f"Average drop by scene (watch-ratio points): {parts}. "
                 f"Scene {summary['weakest_scene_overall']} loses the most."
             )
+        lines.append("Watch ratio: plays of that moment per view; over 100% means rewatching.")
         lines.append("")
         for r in sorted(results, key=lambda r: r.get("hook_hold") or 0):
             weak = next(s for s in r["scenes"] if s["scene"] == r["weakest_scene"])
             lines.append(
-                f"{r['hook_hold']:>5}% at 3s, {r['finished']}% to the end  {r['title']}\n"
+                f"{r['hook_hold']:>5}% at 3s, {r['finished']}% at the end  {r['title']}\n"
                 f"        weakest: scene {weak['scene']} (-{weak['drop']}) "
                 f'"{_short(weak["narration"])}"'
             )
+            again = [str(sc["scene"]) for sc in r["scenes"] if sc.get("rewatched")]
+            if again:
+                lines.append(f"        rewatched (over 100%): scene {', '.join(again)}")
     for s in report.get("skipped", []):
         lines.append(f"skipped: {s['title']} ({s['why']})")
     return "\n".join(lines)

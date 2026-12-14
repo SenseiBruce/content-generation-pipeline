@@ -111,12 +111,15 @@ Cloud project and run `python3 auth_youtube.py --channel psych` again.
 python3 run_channel.py psych --dropoff
 ```
 
-For each public upload, this reads YouTube's audience-retention curve (the
-share of viewers still watching at each point) and lines it up with the
-scenes in the video's `timeline.json`. It prints, worst hook first:
+For each public upload, this reads YouTube's audience-retention curve and
+lines it up with the scenes in the video's `timeline.json`. The curve is
+YouTube's watch ratio: how many times each moment was played, divided by the
+video's views. It reads roughly as the share still watching, but it can go
+above 100% where people rewind, and those scenes are marked as rewatched. It
+prints, worst hook first:
 
-* how many are still watching three seconds in, and how many reach the end
-* the scene that loses the most viewers, with its narration
+* the watch ratio three seconds in, and at the end
+* the scene with the biggest drop, with its narration
 
 and, across the channel, the average three-second hold and the average drop
 for scene 1, 2, 3 and 4. Psychology Shorts always uses the same four beats, so
