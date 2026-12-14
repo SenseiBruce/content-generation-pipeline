@@ -42,8 +42,10 @@ A script counts as used once its video is rendered. That is recorded in
 `data/channels/<channel>/script_bank_state.json`, per bank file (by its path), apart from the
 channel's concept rotation in `state.json`. `--plan-only` uses nothing up.
 
-## Not done
+## Voice retries
 
-* Edge TTS retries: triple-perigee retried a failed Edge call three times with
-  a short backoff. The studio's voice step doesn't retry yet; a batch run skips
-  a script whose voice fails and carries on.
+Like triple-perigee, the voice step tries a failed call again: 3 tries in all,
+waiting 2 s then 4 s (`STUDIO_VOICE_RETRIES`, `STUDIO_VOICE_RETRY_DELAY`). An
+empty audio file counts as a failure. A missing key, a missing package or a
+request the service refuses (4xx other than 408 and 429) fails at once. If the
+last try fails, a batch run skips that script and carries on.
