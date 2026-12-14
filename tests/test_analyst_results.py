@@ -31,6 +31,7 @@ class _FakeYouTube:
     def __init__(self, videos):
         # videos: list of (id, title, days_ago, views, likes, comments, tags)
         self.uploads = videos
+        self.status = {}  # video id -> YouTube status block
         self.calls = []
 
     def channels(self):
@@ -65,6 +66,7 @@ class _FakeYouTube:
                     {
                         "id": i,
                         "snippet": {"tags": tags},
+                        "status": self.status.get(i, {"privacyStatus": "public"}),
                         "statistics": {
                             "viewCount": str(v),
                             "likeCount": str(lk),
@@ -208,3 +210,15 @@ def test_pull_and_analyze_with_only_new_videos(monkeypatch, tmp_path: Path):
 def test_pull_and_analyze_without_token(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(analyst, "TOKEN_FILE", tmp_path / "missing.json")
     assert analyst.pull_and_analyze() is False
+
+
+def test_scheduled_and_private_videos_stay_unranked():
+    yt = _FakeYouTube(VIDEOS)
+    yt.status = {
+        "b": {"privacyStatus": "private", "publishAt": _ts(-2)},  # goes public in 2 days
+        "c": {"privacyStatus": "private"},
+    }
+    rows, _ = analyst.collect(yt, None, NOW)
+    live = [r["video_id"] for r in rows if r["live"]]
+    assert live == ["a"]
+    assert {r["video_id"] for r in rows} == {"a", "b", "c", "d"}

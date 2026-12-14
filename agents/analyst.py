@@ -88,16 +88,32 @@ def latest_uploads(youtube: Any, limit: int = MAX_VIDEOS) -> List[Dict[str, Any]
     return [v for v in out if v["video_id"]]
 
 
-def fetch_tags(youtube: Any, video_ids: List[str]) -> Dict[str, List[str]]:
-    tags: Dict[str, List[str]] = {}
+def fetch_details(youtube: Any, video_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Tags, privacy and any scheduled publish time for each video."""
+    out: Dict[str, Dict[str, Any]] = {}
     for i in range(0, len(video_ids), analytics.BATCH):
         batch = video_ids[i : i + analytics.BATCH]
-        resp = youtube.videos().list(part="snippet", id=",".join(batch)).execute()
+        resp = youtube.videos().list(part="snippet,status", id=",".join(batch)).execute()
         for item in resp.get("items", []):
-            tags[str(item.get("id"))] = [
-                str(t).lower() for t in item.get("snippet", {}).get("tags", [])
-            ]
-    return tags
+            status = item.get("status", {}) or {}
+            out[str(item.get("id"))] = {
+                "tags": [str(t).lower() for t in item.get("snippet", {}).get("tags", [])],
+                "privacy": str(status.get("privacyStatus") or "public"),
+                "publish_at": str(status.get("publishAt") or ""),
+            }
+    return out
+
+
+def _is_public(details: Dict[str, Any], now: datetime) -> bool:
+    """False for a private video, including one scheduled to go public later.
+
+    Until a scheduled upload goes public, YouTube reports its upload time as
+    the publish time, so its early numbers would rank it unfairly low.
+    """
+    if details.get("privacy") == "private":
+        return False
+    when = _parse_time(str(details.get("publish_at") or ""))
+    return when is None or when <= now
 
 
 def collect(
@@ -111,7 +127,7 @@ def collect(
     if not ids:
         return [], False
     counts = analytics.fetch_counts(youtube, ids)
-    tags = fetch_tags(youtube, ids)
+    details = fetch_details(youtube, ids)
     retention: Dict[str, Dict[str, float]] = {}
     if analytics_client is not None:
         try:
@@ -126,16 +142,17 @@ def collect(
         c = counts.get(u["video_id"])
         if c is None:
             continue
+        d = details.get(u["video_id"], {})
         published = _parse_time(u["published_at"])
         r = retention.get(u["video_id"], {})
         rows.append(
             {
                 **u,
                 **c,
-                "tags": tags.get(u["video_id"], []),
+                "tags": d.get("tags", []),
                 "avg_view_percentage": r.get("avg_view_percentage"),
                 "avg_view_seconds": r.get("avg_view_seconds"),
-                "live": published is not None and now - published >= MIN_AGE,
+                "live": published is not None and now - published >= MIN_AGE and _is_public(d, now),
             }
         )
     ranked = analytics.rank(rows)  # scores the live ones, best first
