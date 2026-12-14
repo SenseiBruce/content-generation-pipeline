@@ -10,10 +10,13 @@ run_channel.py — make a video for one of the extra channels.
     python3 run_channel.py psych --vault ../video-studio/vault/scripts   # check old scripts
     python3 run_channel.py psych --upload                 # render, then upload to its channel
     python3 run_channel.py psych --publish data/channels/psych/videos/<slug>   # upload one
+    python3 run_channel.py psych --stats                  # views and watch share per upload
 
 Uploads use the channel's own YouTube login (python3 auth_youtube.py --channel psych),
 never the finance channel's. A video goes up private and publishes at the channel's
 next free slot from tomorrow on; upload.json records it so it is never sent twice.
+--stats (and every --upload run, before it picks a topic) reads each upload's results
+into performance.json, which steers the next topic toward what does well.
 
 Outputs land in data/channels/<channel>/videos/<slug>/: the studio's final.mp4 and
 friends, plus script.json (what was written) and metadata.json (title,
@@ -35,7 +38,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env")
 
 from agents import publisher
-from channels import CHANNELS, get_channel, scriptwriter, topics, video_studio
+from channels import CHANNELS, analytics, get_channel, scriptwriter, topics, video_studio
 from channels.base import Channel
 from channels.topics import Topic
 from studio import costs, director, voice
@@ -70,6 +73,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--publish", type=Path, metavar="FOLDER", help="upload an already rendered video and stop"
+    )
+    p.add_argument(
+        "--stats", action="store_true", help="fetch each upload's YouTube results and stop"
     )
     return p.parse_args(argv)
 
@@ -176,6 +182,35 @@ def publish_folder(channel: Channel, folder: Path) -> int:
     return 0
 
 
+def show_stats(channel: Channel) -> int:
+    """Fetch fresh results for every upload and print the ranking."""
+    if not analytics.find_uploads(channel):
+        print(f"{channel.display_name} has no uploads yet.")
+        return 0
+    problem = login_problem(channel)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 4
+    try:
+        perf = analytics.refresh(channel)
+    except Exception as exc:  # noqa: BLE001 - network, auth or API errors
+        print(f"Could not read YouTube results: {exc}", file=sys.stderr)
+        return 5
+    print(analytics.format_report(perf))
+    return 0
+
+
+def refresh_quietly(channel: Channel) -> None:
+    """Update results before picking a topic; a failure here never stops the video."""
+    if not analytics.find_uploads(channel):
+        return
+    try:
+        perf = analytics.refresh(channel)
+        print(f"Results refreshed: {len(perf.get('videos', []))} public videos scored")
+    except Exception as exc:  # noqa: BLE001
+        print(f"Results not refreshed ({exc}); picking a topic without them", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.list:
@@ -194,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     use_llm = not args.no_llm
 
+    if args.stats:
+        return show_stats(channel)
     if args.publish:
         return publish_folder(channel, args.publish)
     if args.upload and not args.plan_only:
@@ -201,6 +238,8 @@ def main(argv: list[str] | None = None) -> int:
         if problem:  # say so before spending anything on a render
             print(problem, file=sys.stderr)
             return 4
+        if not (args.topic or args.from_video_studio):
+            refresh_quietly(channel)
 
     if args.from_video_studio:
         data = video_studio.load(args.from_video_studio)
@@ -217,6 +256,10 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     meta = video_studio.metadata(data, channel)
+    if not args.from_video_studio:  # what the topic picker chose, for the results later
+        meta["concept"] = topic.concept
+        if topic.trend:
+            meta["trend"] = topic.trend
     (folder / "metadata.json").write_text(
         json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
     )

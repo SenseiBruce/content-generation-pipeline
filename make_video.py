@@ -9,11 +9,14 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py --from-plan data/videos/<slug>/plan.json
     python3 make_video.py my_script.txt --estimate         # price it, make nothing
     python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
+    python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
 Outputs land in data/videos/<slug>/: final.mp4, clean.mp4 (no captions, for
 adding sound effects in an editor), voiceover.wav, captions.srt, timeline.json,
-thumbnail.jpg and cost.json (what the voice, images and motion cost).
+timeline.fcpxml / timeline.edl / sfx_markers.edl (open in Resolve, Premiere or
+Final Cut with scenes and SFX notes marked), thumbnail.jpg and cost.json (what
+the voice, images and motion cost).
 """
 
 from __future__ import annotations
@@ -43,6 +46,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--check", action="store_true", help="check keys and providers; generates nothing"
     )
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
+    p.add_argument(
+        "--export-timeline",
+        type=Path,
+        metavar="FOLDER",
+        help="write timeline.fcpxml / timeline.edl again for a rendered video folder and stop",
+    )
     p.add_argument(
         "--estimate", action="store_true", help="print what the video would cost and stop"
     )
@@ -115,6 +124,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.transition is not None:
         opts.transition = max(args.transition, 0.0)
 
+    if args.export_timeline:
+        from studio import export
+
+        try:
+            written = export.write_all(args.export_timeline)
+        except export.ExportError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        for path in written.values():
+            print(path)
+        return 0
+
     if args.check:
         from studio import doctor
 
@@ -162,6 +183,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nFinal video:     {result.final}")
     print(f"Without captions: {result.clean}")
     print(f"Timeline + SFX:  {result.timeline}")
+    fcp = result.folder / "timeline.fcpxml"
+    if fcp.exists():
+        print(f"Editor timeline: {fcp} (and timeline.edl)")
     if result.thumbnail:
         print(f"Thumbnail:       {result.thumbnail}")
     print(
