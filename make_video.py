@@ -6,6 +6,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py --check                          # confirm keys, make nothing
     python3 make_video.py my_script.txt --aspect 16:9 --animate kling
     python3 make_video.py my_script.txt --plan-only        # review plan.json first
+    python3 make_video.py my_script.txt --review           # length and pacing check, free
     python3 make_video.py --from-plan data/videos/<slug>/plan.json
     python3 make_video.py my_script.txt --estimate         # price it, make nothing
     python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
@@ -33,7 +34,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from studio import costs, director
+from studio import costs, director, script_check
 from studio.models import VideoPlan
 from studio.run import DEFAULT_OUT, Options, estimate_cost, plan_from_script, render, save_plan
 
@@ -46,6 +47,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--check", action="store_true", help="check keys and providers; generates nothing"
     )
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
+    p.add_argument(
+        "--review",
+        action="store_true",
+        help="print the length estimate and anything worth fixing in the script, and stop",
+    )
     p.add_argument(
         "--export-timeline",
         type=Path,
@@ -145,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.from_plan:
         plan = VideoPlan.model_validate(json.loads(args.from_plan.read_text(encoding="utf-8")))
-        if any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
+        if not args.review and any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
             plan = director.direct(plan, use_llm=opts.use_llm)
         folder = args.from_plan.resolve().parent
     else:
@@ -157,13 +163,23 @@ def main(argv: list[str] | None = None) -> int:
             if args.script == "-"
             else Path(args.script).read_text(encoding="utf-8")
         )
+        # A review only reads the narration and title, so it never asks the
+        # LLM art director (which can be a paid call).
         plan = plan_from_script(
-            text, title=args.title, aspect_ratio=args.aspect, use_llm=opts.use_llm
+            text,
+            title=args.title,
+            aspect_ratio=args.aspect,
+            use_llm=opts.use_llm and not args.review,
         )
         folder = args.out / plan.slug
 
+    if args.review:
+        print(script_check.format_review(plan))
+        return 0
+
     if args.plan_only:
         path = save_plan(plan, folder)
+        print(script_check.format_review(plan))
         print(f"Plan with {len(plan.scenes)} scenes written to {path}")
         print(f"Edit it if you like, then run: python3 make_video.py --from-plan {path}")
         return 0
@@ -173,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
             opts.max_cost = costs.max_cost_from_env()
         est = estimate_cost(plan, opts)
         print(describe_estimate(est, len(plan.scenes)))
+        print(script_check.format_review(plan))
         return 0
 
     try:
