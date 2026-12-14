@@ -219,7 +219,8 @@ def rank(videos: List[Dict[str, Any]]) -> Dict[str, Any]:
 def _write_stats(folder: Path, snapshot: Dict[str, Any]) -> None:
     path = folder / STATS_FILE
     old = _read_json(path)
-    history = old.get("history") if isinstance(old.get("history"), list) else []
+    raw = old.get("history")
+    history: List[Any] = raw if isinstance(raw, list) else []
     history = (history + [snapshot])[-HISTORY_LIMIT:]
     path.write_text(json.dumps({**snapshot, "history": history}, indent=2), encoding="utf-8")
 
