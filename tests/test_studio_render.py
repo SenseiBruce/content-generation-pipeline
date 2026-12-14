@@ -58,6 +58,9 @@ def test_make_video_end_to_end(tmp_path: Path, monkeypatch):
         "plan.json",
         "thumbnail.jpg",
         "thumbnail.json",
+        "timeline.fcpxml",
+        "timeline.edl",
+        "sfx_markers.edl",
     ):
         assert (folder / name).exists(), name
 

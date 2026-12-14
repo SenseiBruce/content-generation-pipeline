@@ -92,11 +92,32 @@ Output in `data/videos/<slug>/`:
 * `clean.mp4`: no captions; import into the editor to lay SFX
 * `voiceover.wav`, `captions.srt`, `captions.ass`
 * `timeline.json`: each scene's start/end, plus `sfx_cues` from the script's SFX lines
+* `timeline.fcpxml`, `timeline.edl`, `sfx_markers.edl`: the same timeline for an editor (see below)
 * `plan.json`: the editable plan; re-running regenerates only changed scenes
+
+### Opening it in an editor
+
+Every render writes three editor files next to `clean.mp4`, so the SFX pass
+starts with the scenes cut and every SFX note from the script marked at its
+moment:
+
+* **DaVinci Resolve:** File > Import > Timeline, pick `timeline.fcpxml`. The
+  clip is cut at each scene, with a marker per scene and per SFX note.
+  (Or import `timeline.edl`, then Timeline > Import > Timeline Markers from
+  EDL with `sfx_markers.edl`.)
+* **Final Cut Pro:** File > Import > XML, pick `timeline.fcpxml`.
+* **Premiere Pro:** File > Import, pick `timeline.edl`. Each scene is an event;
+  the narration and SFX notes are in its comments.
+
+The files point at `clean.mp4` by its full path. After moving or copying the
+folder to another computer, write them again there:
+
+```bash
+python3 make_video.py --export-timeline data/videos/<slug>
+```
 
 ### Next steps (not built yet)
 
 * AI background music (e.g. ElevenLabs Music or an open model) instead of `--music file`.
-* Export an FCPXML / EDL timeline with SFX markers so Resolve or Premiere opens it directly.
 * Driving an editor (e.g. Artcraft) remotely for the SFX pass.
 * Character consistency via reference images (Gemini image editing or FLUX Kontext) for scripts with a recurring person.
