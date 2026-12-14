@@ -208,7 +208,10 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     voiceover = assemble.build_voiceover(
         [Path(a.path) for a in audios], lengths, work, folder / "voiceover.wav"
     )
-    clean = assemble.mux(silent, voiceover, folder / "clean.mp4", opts.music, opts.music_volume)
+    loudness: Dict[str, Any] = {}
+    clean = assemble.mux(
+        silent, voiceover, folder / "clean.mp4", opts.music, opts.music_volume, report=loudness
+    )
 
     words = captions.absolute_words(audios, starts)
     titles = [
@@ -257,6 +260,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                 "fps": assemble.FPS,
                 "duration": total,
                 "providers": providers,
+                "loudness": loudness,
                 "cost": {k: v for k, v in spent.items() if k != "max_cost"},
                 "scenes": [
                     SceneTiming(

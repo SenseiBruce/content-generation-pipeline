@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
 import subprocess
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 
 class MediaError(RuntimeError):
@@ -21,6 +23,39 @@ def run_ffmpeg(args: Sequence[str], cwd: Optional[Path] = None) -> None:
         raise MediaError("ffmpeg is not installed (brew install ffmpeg)") from exc
     if result.returncode != 0:
         raise MediaError(f"ffmpeg failed: {result.stderr.strip()[-1200:]}")
+
+
+def measure_loudness(
+    path: Path, target: float = -14.0, true_peak: float = -1.5, lra: float = 11.0
+) -> Optional[Dict[str, float]]:
+    """First loudnorm pass: the file's integrated loudness, true peak and range.
+
+    Returns None for silence or when ffmpeg prints nothing usable, so callers
+    simply skip normalising.
+    """
+    cmd = ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vn"]
+    cmd += ["-af", f"loudnorm=I={target}:TP={true_peak}:LRA={lra}:print_format=json"]
+    cmd += ["-f", "null", "-"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError as exc:
+        raise MediaError("ffmpeg is not installed (brew install ffmpeg)") from exc
+    if result.returncode != 0:
+        raise MediaError(f"ffmpeg failed: {result.stderr.strip()[-1200:]}")
+    blocks = re.findall(r"\{[^{}]*\}", result.stderr)
+    if not blocks:
+        return None
+    try:
+        raw = json.loads(blocks[-1])
+        out = {
+            key: float(raw[key])
+            for key in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+        }
+    except (KeyError, ValueError, json.JSONDecodeError):
+        return None
+    if not all(math.isfinite(v) for v in out.values()) or out["input_i"] < -70:
+        return None  # silence: nothing to normalise
+    return out
 
 
 def probe_duration(path: Path) -> float:
