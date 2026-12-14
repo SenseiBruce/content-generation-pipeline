@@ -11,6 +11,10 @@ Providers (pick with ``--tts`` or ``STUDIO_TTS``):
                  including cloned voice profiles. Needs ``VOICEBOX_PROFILE_ID``.
 * ``silent``     Silence of the right length. For offline tests and dry runs.
 
+A failed or empty call is tried again (3 tries in all, waiting 2 s then 4 s;
+``STUDIO_VOICE_RETRIES`` and ``STUDIO_VOICE_RETRY_DELAY`` change that). A missing
+key, a missing package or a refused request (4xx other than 408/429) fails at once.
+
 When a provider gives no word timings, they are measured with faster-whisper
 if it is installed (the approach openLens uses with WhisperX), otherwise
 estimated from word length.
@@ -21,8 +25,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import os
 import re
+import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -38,6 +44,18 @@ DEFAULT_VOICES = {
     "silent": "",
 }
 WORDS_PER_SECOND = 2.6
+RETRY_ATTEMPTS = 3
+RETRY_DELAY = 2.0  # seconds before the second try; doubles after each failure
+
+log = logging.getLogger(__name__)
+
+
+class VoiceSetupError(RuntimeError):
+    """A problem another try can't fix, such as a missing API key."""
+
+
+class EmptyAudio(RuntimeError):
+    """The provider answered but wrote no audio."""
 
 
 def _clean_for_speech(text: str) -> str:
@@ -120,7 +138,7 @@ def _edge(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
 def _elevenlabs(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     key = os.getenv("ELEVENLABS_API_KEY", "")
     if not key:
-        raise RuntimeError("ELEVENLABS_API_KEY is not set")
+        raise VoiceSetupError("ELEVENLABS_API_KEY is not set")
     resp = http_client.post(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps",
         headers={"xi-api-key": key, "Content-Type": "application/json"},
@@ -147,7 +165,7 @@ def _elevenlabs(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
 def _openai(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     key = os.getenv("OPENAI_API_KEY", "")
     if not key:
-        raise RuntimeError("OPENAI_API_KEY is not set")
+        raise VoiceSetupError("OPENAI_API_KEY is not set")
     payload: Dict[str, str] = {
         "model": os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
         "voice": voice,
@@ -223,6 +241,61 @@ def _whisper_words(path: Path, text: str) -> Optional[List[WordTiming]]:
     ]
 
 
+def _env_number(name: str, default: float, low: float) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(float(raw), low)
+    except ValueError:
+        log.warning("Ignoring %s=%r (not a number)", name, raw)
+        return default
+
+
+def _worth_retrying(exc: BaseException) -> bool:
+    if isinstance(exc, (VoiceSetupError, ImportError, ValueError, KeyError, TypeError)):
+        return False
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(status, int) and 400 <= status < 500 and status not in (408, 429):
+        return False  # bad key, bad voice id, text refused: the same request fails again
+    return True
+
+
+def _call_with_retries(
+    provider: str,
+    fn: Callable[[str, str, Path], Optional[List[WordTiming]]],
+    text: str,
+    voice: str,
+    out: Path,
+) -> Optional[List[WordTiming]]:
+    """Run one provider call, trying again after a network hiccup or an empty file."""
+    attempts = (
+        1 if provider == "silent" else int(_env_number("STUDIO_VOICE_RETRIES", RETRY_ATTEMPTS, 1))
+    )
+    delay = _env_number("STUDIO_VOICE_RETRY_DELAY", RETRY_DELAY, 0)
+    for attempt in range(1, attempts + 1):
+        try:
+            words = fn(text, voice, out)
+            if not out.exists() or out.stat().st_size == 0:
+                raise EmptyAudio(f"{provider} returned no audio")
+            return words
+        except Exception as exc:
+            out.unlink(missing_ok=True)  # never leave a partial file to be cached
+            if attempt >= attempts or not _worth_retrying(exc):
+                raise
+            wait = delay * 2 ** (attempt - 1)
+            log.warning(
+                "%s voice failed (%s); try %d of %d in %.0fs",
+                provider,
+                exc,
+                attempt + 1,
+                attempts,
+                wait,
+            )
+            time.sleep(wait)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 def synthesize(
     text: str,
     scene_id: int,
@@ -251,7 +324,7 @@ def synthesize(
         return SceneAudio.model_validate_json(meta.read_text(encoding="utf-8"))
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    words = fn(spoken, voice, out)
+    words = _call_with_retries(provider, fn, spoken, voice, out)
     duration = probe_duration(out)
     if not words:
         words = _whisper_words(out, spoken) or estimate_word_timings(spoken, duration)

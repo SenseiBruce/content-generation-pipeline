@@ -47,6 +47,11 @@ cost. `--estimate` prices a script without making anything, `--max-cost 2`
 call, and `python3 scripts/video_costs.py` totals every video. See
 [docs/costs.md](docs/costs.md).
 
+Looking them over: `python3 scripts/videos_page.py` writes `data/videos.html`,
+one page with every rendered video (both channels) playable in place, with its
+length, cost, whether it is uploaded and, once results are in, its views. Tick
+"Only not uploaded" to see what is still waiting.
+
 ---
 
 ## Second channel (`run_channel.py`)
