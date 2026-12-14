@@ -62,6 +62,7 @@ python3 run_channel.py psych --plan-only      # stop at plan.json to review it f
 python3 run_channel.py psych --from-video-studio path/to/latest.json
 python3 auth_youtube.py --channel psych       # once: sign in to the Psychology Shorts channel
 python3 run_channel.py psych --upload         # render, then upload with that login
+python3 run_channel.py psych --stats          # views and watch share per upload
 ```
 
 Videos land in `data/channels/psych/videos/<slug>/` with a `metadata.json`
@@ -69,7 +70,8 @@ Videos land in `data/channels/psych/videos/<slug>/` with a `metadata.json`
 `--publish <folder>` for one already made) the video goes up private on the
 channel's own YouTube and publishes at its next free slot in New York time;
 `upload.json` records it so it is never sent twice. `openclaw_psych_task.yaml`
-runs it once a day. Details in [docs/channels.md](docs/channels.md).
+runs it once a day. Each run first reads the channel's YouTube results and leans
+the next topic toward what does well. Details in [docs/channels.md](docs/channels.md).
 
 ---
 
