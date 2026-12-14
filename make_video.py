@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             plan, split = script_check.split_long_scenes(plan)
             if split:
                 print(f"Split {split} long scene(s); now {len(plan.scenes)} scenes")
-        if any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
+        if not args.review and any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
             plan = director.direct(plan, use_llm=opts.use_llm)
         folder = args.from_plan.resolve().parent
     else:
@@ -151,11 +151,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.script == "-"
             else Path(args.script).read_text(encoding="utf-8")
         )
+        # A review only reads the narration and title, so it never asks the
+        # LLM art director (which can be a paid call).
         plan = plan_from_script(
             text,
             title=args.title,
             aspect_ratio=args.aspect,
-            use_llm=opts.use_llm,
+            use_llm=opts.use_llm and not args.review,
             split_long=args.split_long,
         )
         folder = args.out / plan.slug
