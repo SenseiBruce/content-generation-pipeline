@@ -58,11 +58,17 @@ def test_make_video_end_to_end(tmp_path: Path, monkeypatch):
         "plan.json",
         "thumbnail.jpg",
         "thumbnail.json",
+        "timeline.fcpxml",
+        "timeline.edl",
+        "sfx_markers.edl",
     ):
         assert (folder / name).exists(), name
 
     timeline = json.loads((folder / "timeline.json").read_text())
     assert timeline["resolution"] == [1920, 1080]
+    # A silent voice has nothing to normalise; the report says so.
+    assert timeline["loudness"]["target_lufs"] == -14.0
+    assert timeline["loudness"]["normalized"] is False
     assert timeline["sfx_cues"] == [{"scene": 1, "at": 0.0, "note": "waves crashing"}]
     assert timeline["scenes"][1]["start"] == timeline["scenes"][0]["end"]
     # Picture, voice and the timeline all agree on length.

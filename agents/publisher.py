@@ -25,6 +25,7 @@ from pydantic import ValidationError
 
 from pipeline.logger import get_logger
 from pipeline.schemas import YouTubeUploadResponse
+from pipeline.youtube_meta import clean_snippet
 
 log = get_logger("publisher")
 
@@ -260,7 +261,7 @@ def upload_video(
     """
     from googleapiclient.http import MediaFileUpload
 
-    title = script.get("title", "Finance News Short")[:100]
+    title = script.get("title", "Finance News Short")
     description = script.get("description", "#Shorts #Finance #India")
     project_name = script.get("project_name", "")
 
@@ -286,8 +287,12 @@ def upload_video(
     if not isinstance(script_tags, list):
         script_tags = []
 
-    # Merge script tags with defaults, set limit to ~20 total
-    tags = (script_tags + DEFAULT_TAGS)[:25]
+    # Script tags first, then the defaults, within YouTube's 500-character tag limit
+    title, description, tags, notes = clean_snippet(
+        title, description, script_tags + DEFAULT_TAGS, "Finance News Short"
+    )
+    for note in notes:
+        log.warning("Upload metadata: %s", note)
 
     # Build the upload metadata body
     body = {
@@ -351,8 +356,11 @@ def upload_channel_video(
 
     Returns ``{"video_id", "publish_at"}`` on success, None on failure.
     """
-    title = str(metadata.get("title") or "Untitled video")[:100]
-    tags = [str(t) for t in metadata.get("tags") or [] if str(t).strip()]
+    title, description, tags, notes = clean_snippet(
+        metadata.get("title"), metadata.get("description"), metadata.get("tags") or []
+    )
+    for note in notes:
+        log.warning("Upload metadata: %s", note)
     tz = str(metadata.get("timezone") or "UTC")
     slots = parse_slots(metadata.get("publish_slots") or []) or [(12, 0)]
 
@@ -367,8 +375,8 @@ def upload_channel_video(
     body = {
         "snippet": {
             "title": title,
-            "description": str(metadata.get("description") or ""),
-            "tags": tags[:25],
+            "description": description,
+            "tags": tags,
             "categoryId": "27",  # Education
             "defaultLanguage": "en",
             "defaultAudioLanguage": "en",

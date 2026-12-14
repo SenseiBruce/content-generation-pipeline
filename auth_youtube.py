@@ -36,6 +36,8 @@ TOKEN_FILE = PROJECT_ROOT / "youtube_token.json"
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.force-ssl",
+    # Read-only reports on how much of each video people watch (run_channel.py --stats).
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
 
 

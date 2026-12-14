@@ -4,6 +4,10 @@ Every stage caches its output in the project folder (``data/videos/<slug>/``),
 keyed on its inputs, so a re-run after editing ``plan.json`` only regenerates
 the scenes that changed.
 
+Each render also writes ``timeline.fcpxml``, ``timeline.edl`` and
+``sfx_markers.edl`` (see ``studio/export.py``) so Resolve, Premiere or Final
+Cut opens the video with its scenes and SFX notes already marked.
+
 Each render also writes ``cost.json``: what the voice, images and motion cost,
 priced from ``studio/rates.json``. With ``max_cost`` set, a render whose
 from-scratch estimate is over the limit stops before any paid call.
@@ -19,7 +23,17 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from pipeline.logger import get_logger
-from studio import assemble, captions, costs, director, script_check, thumbnail, visuals, voice
+from studio import (
+    assemble,
+    captions,
+    costs,
+    director,
+    export,
+    script_check,
+    thumbnail,
+    visuals,
+    voice,
+)
 from studio.models import SceneAudio, SceneTiming, VideoPlan
 from studio.parser import parse_script
 
@@ -207,7 +221,10 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     voiceover = assemble.build_voiceover(
         [Path(a.path) for a in audios], lengths, work, folder / "voiceover.wav"
     )
-    clean = assemble.mux(silent, voiceover, folder / "clean.mp4", opts.music, opts.music_volume)
+    loudness: Dict[str, Any] = {}
+    clean = assemble.mux(
+        silent, voiceover, folder / "clean.mp4", opts.music, opts.music_volume, report=loudness
+    )
 
     words = captions.absolute_words(audios, starts)
     titles = [
@@ -256,6 +273,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                 "fps": assemble.FPS,
                 "duration": total,
                 "providers": providers,
+                "loudness": loudness,
                 "cost": {k: v for k, v in spent.items() if k != "max_cost"},
                 "scenes": [
                     SceneTiming(
@@ -280,6 +298,10 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
         ),
         encoding="utf-8",
     )
+    try:
+        export.write_all(folder)
+    except Exception as exc:  # noqa: BLE001 - editor files are a convenience
+        log.warning("Editor timeline export failed (%s); timeline.json is still there", exc)
     thumb = _make_thumbnail(plan, images[0], folder, opts) if opts.thumbnail else None
     log.info(
         "Done in %.0fs: %s (%.1fs video, %d scenes). %s",
