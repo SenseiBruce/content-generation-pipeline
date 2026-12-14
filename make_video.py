@@ -48,6 +48,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
     p.add_argument(
+        "--split-long",
+        action="store_true",
+        help="split any scene that would hold one picture for over ~12s into shorter scenes",
+    )
+    p.add_argument(
         "--review",
         action="store_true",
         help="print the length estimate and anything worth fixing in the script, and stop",
@@ -151,6 +156,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.from_plan:
         plan = VideoPlan.model_validate(json.loads(args.from_plan.read_text(encoding="utf-8")))
+        if args.split_long:
+            plan, split = script_check.split_long_scenes(plan)
+            if split:
+                print(f"Split {split} long scene(s); now {len(plan.scenes)} scenes")
         if not args.review and any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
             plan = director.direct(plan, use_llm=opts.use_llm)
         folder = args.from_plan.resolve().parent
@@ -170,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             title=args.title,
             aspect_ratio=args.aspect,
             use_llm=opts.use_llm and not args.review,
+            split_long=args.split_long,
         )
         folder = args.out / plan.slug
 

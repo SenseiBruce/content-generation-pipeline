@@ -12,6 +12,11 @@ what tends to cost views on Shorts:
 * a scene so short it flashes by
 * the same narration twice, or a missing or over-long title
 
+``split_long_scenes(plan)`` fixes the long-scene case: it cuts a scene's
+narration at sentence breaks (then commas, then the middle) into scenes short
+enough to hold one picture each. The first part keeps the scene's prompts and
+SFX; the rest get new pictures from the art director.
+
 It reads the plan only: no network, no keys. ``make_video.py --review`` prints
 it and stops; ``--plan-only`` and ``--estimate`` print it too, and a render logs
 any warnings before it starts.
@@ -22,10 +27,10 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from studio.assemble import GAP as SCENE_GAP
-from studio.models import VideoPlan
+from studio.models import Scene, VideoPlan
 
 WORDS_PER_SECOND = float(os.getenv("STUDIO_WORDS_PER_SECOND", "2.6"))
 HOOK_SECONDS = 4.0
@@ -104,7 +109,7 @@ def review(plan: VideoPlan) -> List[Finding]:
                 Finding(
                     "warn",
                     f"one picture stays on screen for about {t:.0f}s; splitting it into "
-                    "two scenes keeps the eye moving",
+                    "two scenes keeps the eye moving (--split-long does it for you)",
                     s.id,
                 )
             )
@@ -133,3 +138,65 @@ def format_review(plan: VideoPlan, findings: Optional[List[Finding]] = None) -> 
     if not findings:
         return head + " Nothing to flag."
     return "\n".join([head] + [f"  {f}" for f in findings])
+
+
+_SENTENCE = re.compile(r"(?<=[.!?…])\s+")
+_CLAUSE = re.compile(r"(?<=[,;:—])\s+")
+
+
+def _pieces(text: str, max_seconds: float) -> List[str]:
+    """Sentences, and clauses or halves of any sentence that is still too long."""
+    out: List[str] = []
+    for sentence in _SENTENCE.split(text.strip()):
+        if speak_seconds(sentence) <= max_seconds:
+            out.append(sentence)
+            continue
+        for clause in _CLAUSE.split(sentence):
+            out.extend(_halves(clause, max_seconds))
+    return [p for p in out if p.strip()]
+
+
+def _halves(text: str, max_seconds: float) -> List[str]:
+    tokens = text.split()
+    if len(tokens) < 2 or speak_seconds(text) <= max_seconds:
+        return [text]
+    half = len(tokens) // 2
+    return _halves(" ".join(tokens[:half]), max_seconds) + _halves(
+        " ".join(tokens[half:]), max_seconds
+    )
+
+
+def _chunks(text: str, max_seconds: float) -> List[str]:
+    """Group pieces into as few chunks as fit, then even them out."""
+    pieces = _pieces(text, max_seconds)
+    chunks: List[str] = []
+    for piece in pieces:
+        if chunks and speak_seconds(chunks[-1] + " " + piece) <= max_seconds:
+            chunks[-1] = chunks[-1] + " " + piece
+        else:
+            chunks.append(piece)
+    return chunks
+
+
+def split_long_scenes(
+    plan: VideoPlan, max_seconds: float = LONG_SCENE_SECONDS
+) -> Tuple[VideoPlan, int]:
+    """A copy of ``plan`` with long scenes split; also returns how many were split."""
+    limit = max_seconds - SCENE_GAP
+    scenes: List[Scene] = []
+    split = 0
+    for scene in plan.scenes:
+        if speak_seconds(scene.narration) <= limit:
+            scenes.append(scene.model_copy(deep=True))
+            continue
+        parts = _chunks(scene.narration, limit)
+        if len(parts) < 2:
+            scenes.append(scene.model_copy(deep=True))
+            continue
+        split += 1
+        scenes.append(scene.model_copy(update={"narration": parts[0]}, deep=True))
+        for part in parts[1:]:
+            scenes.append(Scene(id=0, narration=part))
+    for i, scene in enumerate(scenes, start=1):
+        scene.id = i
+    return plan.model_copy(update={"scenes": scenes}, deep=True), split

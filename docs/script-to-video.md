@@ -77,6 +77,11 @@ narration, and a missing or over-long title. Nothing is generated and no key is
 needed. `--plan-only` and `--estimate` print the same check, and a render logs
 its warnings before it starts. `STUDIO_WORDS_PER_SECOND` changes the pace.
 
+Add `--split-long` (to a script or to `--from-plan`) and any scene that would
+hold one picture for more than about 12 seconds is cut into shorter scenes, at
+sentence breaks where it can, then at commas. The first part keeps the scene's
+prompts and SFX; the new scenes get their own pictures from the art director.
+
 ### Setup for ElevenLabs + Kling
 
 1. `cp .env.template .env`, then fill in `ELEVENLABS_API_KEY`, `KLING_API_KEY`

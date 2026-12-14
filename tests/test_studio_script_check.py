@@ -60,6 +60,58 @@ def test_cli_review(tmp_path: Path, capsys):
     assert not (tmp_path / "tiny-test").exists()  # nothing written
 
 
+def test_split_long_scenes_at_sentences():
+    long = " ".join(f"Sentence number {i} has exactly seven words here." for i in range(8))
+    plan = _plan("Gold hit a record.", long, "Follow for more.")
+    plan.scenes[1].visual_prompt = "gold bars"
+    plan.scenes[1].sfx = ["coins"]
+    new, split = script_check.split_long_scenes(plan)
+    assert split == 1
+    assert [s.id for s in new.scenes] == list(range(1, len(new.scenes) + 1))
+    middle = new.scenes[1:-1]
+    assert len(middle) >= 2
+    assert " ".join(s.narration for s in middle) == long
+    assert all(script_check.speak_seconds(s.narration) <= 12 for s in middle)
+    assert all(s.narration.endswith(".") for s in middle)  # cut at sentence breaks
+    assert middle[0].visual_prompt == "gold bars" and middle[0].sfx == ["coins"]
+    assert all(s.visual_prompt == "" and s.sfx == [] for s in middle[1:])
+    assert new.scenes[-1].narration == "Follow for more."
+    assert plan.scenes[1].narration == long  # original untouched
+    assert not any("splitting" in str(f) for f in script_check.review(new))
+
+
+def test_split_one_endless_sentence():
+    text = ", ".join(["and then the price kept climbing higher"] * 12)
+    new, split = script_check.split_long_scenes(_plan(text))
+    assert split == 1 and len(new.scenes) >= 3
+    assert all(script_check.speak_seconds(s.narration) <= 12 for s in new.scenes)
+    assert " ".join(s.narration for s in new.scenes).split() == text.split()
+
+    run_on = " ".join(["word"] * 100)  # no punctuation at all
+    new, _ = script_check.split_long_scenes(_plan(run_on))
+    assert all(script_check.speak_seconds(s.narration) <= 12 for s in new.scenes)
+    assert sum(script_check.words(s.narration) for s in new.scenes) == 100
+
+
+def test_short_plans_are_left_alone():
+    plan = _plan("Gold hit a record.", "It rose four percent today.")
+    new, split = script_check.split_long_scenes(plan)
+    assert split == 0 and new.model_dump() == plan.model_dump()
+
+
+def test_cli_split_long_with_plan_only(tmp_path: Path, capsys):
+    long = " ".join(f"Point {i} matters more than you think." for i in range(10))
+    script = tmp_path / "s.txt"
+    script.write_text(f"Title: Split test\n\nShort hook.\n\n{long}\n")
+    args = [str(script), "--plan-only", "--split-long", "--no-llm", "--out", str(tmp_path)]
+    assert make_video.main(args) == 0
+    import json
+
+    plan = json.loads((tmp_path / "split-test" / "plan.json").read_text())
+    assert len(plan["scenes"]) >= 3
+    assert all(s["visual_prompt"] for s in plan["scenes"])  # director filled the new ones
+
+
 def test_cli_review_never_calls_llm(tmp_path: Path, capsys, monkeypatch):
     """--review stays free: no LLM art direction even when a key is set."""
     from studio import director

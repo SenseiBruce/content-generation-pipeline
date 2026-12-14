@@ -78,9 +78,14 @@ def plan_from_script(
     title: str = "",
     aspect_ratio: str = "9:16",
     use_llm: bool = True,
+    split_long: bool = False,
 ) -> VideoPlan:
     plan = parse_script(script_text, title=title, aspect_ratio=aspect_ratio)
     log.info("Parsed script into %d scenes: '%s'", len(plan.scenes), plan.title)
+    if split_long:
+        plan, n = script_check.split_long_scenes(plan)
+        if n:
+            log.info("Split %d long scene(s); now %d scenes", n, len(plan.scenes))
     return director.direct(plan, use_llm=use_llm, log=log)
 
 
