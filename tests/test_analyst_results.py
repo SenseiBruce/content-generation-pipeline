@@ -189,7 +189,7 @@ def test_insights_name_the_best_video_and_who_holds_viewers():
 def test_pull_and_analyze_writes_feedback_and_videos(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(analyst, "FEEDBACK_FILE", tmp_path / "feedback.json")
     monkeypatch.setattr(analyst, "VIDEOS_FILE", tmp_path / "analytics" / "videos.json")
-    assert analyst.pull_and_analyze(_FakeYouTube(VIDEOS), _FakeAnalytics({"a": 90})) is True
+    assert analyst.pull_and_analyze(_FakeYouTube(VIDEOS), _FakeAnalytics({"a": 90}), NOW) is True
     data = json.loads((tmp_path / "feedback.json").read_text(encoding="utf-8"))
     assert "income tax" in data["winning_keywords"]
     assert data["performance_insights"][0].startswith("Currently, topics related to")
@@ -202,7 +202,7 @@ def test_pull_and_analyze_with_only_new_videos(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(analyst, "FEEDBACK_FILE", tmp_path / "feedback.json")
     monkeypatch.setattr(analyst, "VIDEOS_FILE", tmp_path / "videos.json")
     yt = _FakeYouTube([VIDEOS[3]])
-    assert analyst.pull_and_analyze(yt, None) is False
+    assert analyst.pull_and_analyze(yt, None, NOW) is False
     assert not (tmp_path / "feedback.json").exists()
     assert (tmp_path / "videos.json").exists()
 

@@ -232,11 +232,16 @@ def insights(ranked: List[Dict[str, Any]], with_retention: bool) -> List[str]:
     return out
 
 
-def pull_and_analyze(youtube: Any = None, analytics_client: Any = None) -> bool:
+def pull_and_analyze(
+    youtube: Any = None, analytics_client: Any = None, now: Optional[datetime] = None
+) -> bool:
     """
     1. Read the latest uploads and their numbers (and watch share when allowed).
     2. Rank them; save every video's numbers to data/analytics/videos.json.
     3. Extract winning vs. losing keywords and update analytics_feedback.json.
+
+    ``now`` defaults to the current time; tests pass a fixed clock so a video's
+    age doesn't depend on the day the suite runs.
     """
     log.info("=== Analyst: Pulling latest YouTube performance data ===")
     try:
@@ -244,7 +249,7 @@ def pull_and_analyze(youtube: Any = None, analytics_client: Any = None) -> bool:
             youtube, analytics_client = _get_youtube_client()
         if not youtube:
             return False
-        now = datetime.now(timezone.utc)
+        now = now or datetime.now(timezone.utc)
         rows, with_retention = collect(youtube, analytics_client, now)
         if not rows:
             log.info("No videos found on channel yet.")
