@@ -4,10 +4,10 @@ agents/thumbnailer.py
 Stage 7b: make a YouTube thumbnail for each stitched video.
 
 Uses the studio thumbnail stage (ported from IntelliThumb): Gemini designs the
-look when GEMINI_API_KEY is set, otherwise a local design is used. The title is
-drawn on the hook scene's image and saved next to the video as
-``<video>_thumbnail.jpg``. Any failure is logged and returns None, so a missing
-thumbnail never blocks an upload.
+look when GEMINI_API_KEY is set, otherwise a local design is used. The script's
+``thumbnail_text`` (or a short headline from its title) is drawn on the hook
+scene's image and saved next to the video as ``<video>_thumbnail.jpg``. Any
+failure is logged and returns None, so a missing thumbnail never blocks an upload.
 """
 
 from pathlib import Path
@@ -31,17 +31,19 @@ def make_for_script(
         log.warning("No scene images for '%s'; skipping thumbnail.", script.get("project_name"))
         return None
     hook_image = image_map[min(image_map)]
-    title = str(script.get("thumbnail_text") or script.get("title") or "").strip()
-    if not title:
+    title = str(script.get("title") or "").strip()
+    words = str(script.get("thumbnail_text") or "").strip()
+    if not (title or words):
         log.warning("Script has no title; skipping thumbnail.")
         return None
     try:
         return thumbnail.make_thumbnail(
             Path(hook_image),
-            title,
+            title or words,
             thumbnail_path_for(video_path),
             aspect="9:16",
             use_ai=use_ai,
+            text=words,
         )
     except Exception as exc:  # noqa: BLE001 - thumbnail is optional
         log.warning("Thumbnail failed for '%s': %s", script.get("project_name"), exc)

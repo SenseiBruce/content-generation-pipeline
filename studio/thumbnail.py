@@ -12,6 +12,13 @@ Two steps, as in IntelliThumb:
    does not cover the subject), with a thick outline and drop shadow, and adds
    the CTA box if asked. Rendering locally keeps the title spelled exactly right.
 
+The words drawn are short thumbnail text, not the whole video title: a few words
+read at a glance on a phone, while a 10-word title shrinks to small print. The
+text is, in order: what the caller gives (``--text``, a script's
+``thumbnail_text``), Gemini's suggestion (checked so it brings in no number the
+title doesn't have), or the title's own headline part, cut at a colon, dash or
+bracket ("RBI Repo Rate Cut: What It Means for Your EMI" -> "RBI Repo Rate Cut").
+
 Outputs ``thumbnail.jpg`` plus ``thumbnail.json`` (the design and where it came
 from). Run on its own with::
 
@@ -24,6 +31,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import textwrap
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -57,6 +65,10 @@ FONT_CANDIDATES = [
 
 FONT_SCALE = {"medium": 0.6, "large": 0.8, "extra-large": 1.0, "huge": 1.0}
 
+# Thumbnail text: at most this many words, which still reads at a glance.
+MAX_TEXT_WORDS = 5
+MAX_SUGGESTED_WORDS = 6
+
 
 class CtaStyle(BaseModel):
     placement: str = "bottom right"
@@ -81,13 +93,15 @@ class DesignSpec(BaseModel):
     color_palette: List[str] = Field(default_factory=list)
     cta: Optional[CtaStyle] = None
     source: str = "local"
+    # Gemini's suggested thumbnail words (IntelliThumb's title suggestion); "" if none.
+    thumbnail_text: str = ""
 
 
 # ── Design ───────────────────────────────────────────────────────────────────
 def design_prompt(title: str, cta_text: str = "") -> str:
     """IntelliThumb's analysis prompt (TOON answer format)."""
     cta_ask = (
-        f'6.  **Call to Action (CTA)**: Design a small but punchy CTA for "{cta_text}".'
+        f'7.  **Call to Action (CTA)**: Design a small but punchy CTA for "{cta_text}".'
         if cta_text
         else ""
     )
@@ -107,6 +121,7 @@ Consider:
 3.  **Typography**: A bold, thick, sans-serif font (like Impact or Anton), weight, and size.
 4.  **Enhancements**: Filters like 'increase-vibrance' and 'sharpen'. A text shadow and a thick text outline are critical for readability.
 5.  **Scoring & Reasoning**: An "aesthetic score" (1-10) with a brief, bulleted reasoning (use '*' for bullets).
+6.  **Thumbnail Text**: 2 to 5 punchy words to print on the thumbnail instead of the full title. Use only words, names and numbers from the title; never invent a number or a claim.
 {cta_ask}
 
 Provide your analysis ONLY in the TOON format below. Each key MUST be on a new line. Do not output any other text.
@@ -122,6 +137,7 @@ imageFilters: [semicolon; separated; list]
 aestheticScore: [number from 1 to 10]
 aestheticScoreReasoning: [brief explanation]
 colorPalette: [comma, separated, list, of, 5, hex, codes]
+thumbnailText: [2 to 5 words]
 {cta_keys}
 """
 
@@ -160,6 +176,7 @@ def parse_toon(text: str) -> DesignSpec:
         color_palette=palette,
         cta=cta,
         source="gemini",
+        thumbnail_text=data.get("thumbnailText", "").strip().strip("\"'[]").strip(),
     )
 
 
@@ -232,6 +249,71 @@ def design(image_path: Path, title: str, cta_text: str = "", use_ai: bool = True
     if cta_text:
         spec.cta = CtaStyle()
     return spec
+
+
+# ── Thumbnail text ───────────────────────────────────────────────────────────
+_HASHTAG = re.compile(r"(?<!\w)#\w+")
+# Letters, digits, spaces and the punctuation a headline uses; drops emoji and symbols.
+_NOT_HEADLINE = re.compile(r"[^\w\s'’%$₹€£?!&:|,.()\[\]+\-–—/]")
+_BRACKETS = re.compile(r"\s*[(\[][^)\]]*[)\]]")
+_SEPARATORS = re.compile(r"\s*(?::|\||\s[-–—]\s)\s*")
+_EDGE_PUNCT = " ,.:;-–—|"
+
+
+def _tidy(text: str) -> str:
+    text = _NOT_HEADLINE.sub("", _HASHTAG.sub("", text))
+    return re.sub(r"\s+", " ", text).strip(_EDGE_PUNCT)
+
+
+def short_text(title: str, max_words: int = MAX_TEXT_WORDS) -> str:
+    """The title's headline part, for the thumbnail, without calling any model.
+
+    A title of ``max_words`` words or fewer is kept whole. A longer one is cut at
+    a colon, a spaced dash or a bar, and bracketed asides are dropped; the first
+    part of 2 to ``max_words`` words wins, else a one-word part (a concept name).
+    With no such part the whole title is kept, since cutting a sentence midway
+    would change what it says.
+    """
+    clean = _tidy(title) or title.strip()
+    if len(clean.split()) <= max_words:
+        return clean
+    unbracketed = _tidy(_BRACKETS.sub("", clean)) or clean
+    if len(unbracketed.split()) <= max_words:
+        return unbracketed
+    parts = [_tidy(p) for p in _SEPARATORS.split(unbracketed)]
+    parts = [p for p in parts if p]
+    for wanted in (range(2, max_words + 1), range(1, 2)):
+        for part in parts:
+            if len(part.split()) in wanted:
+                return part
+    return unbracketed
+
+
+def _numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+(?:[.,]\d+)*", text))
+
+
+def usable_suggestion(suggestion: str, title: str) -> str:
+    """Gemini's thumbnail words if they are short and bring in no number of their own."""
+    text = _tidy(suggestion)
+    words = text.split()
+    if not words or len(words) > MAX_SUGGESTED_WORDS or len(text) > 40:
+        return ""
+    if not _numbers(text) <= _numbers(title):
+        log.info("Ignoring Gemini's thumbnail text %r: a number not in the title.", text)
+        return ""
+    return text
+
+
+def choose_text(title: str, spec: DesignSpec, given: str = "") -> Tuple[str, str]:
+    """``(text, where it came from)``: the caller's words, Gemini's, or the title's headline."""
+    if given.strip():
+        return given.strip(), "given"
+    suggested = usable_suggestion(spec.thumbnail_text, title) if spec.thumbnail_text else ""
+    if suggested:
+        return suggested, "gemini"
+    short = short_text(title)
+    return short, ("title" if short == (_tidy(title) or title.strip()) else "headline")
 
 
 # ── Render ───────────────────────────────────────────────────────────────────
@@ -439,17 +521,37 @@ def make_thumbnail(
     aspect: str = "16:9",
     cta_text: str = "",
     use_ai: bool = True,
+    text: str = "",
 ) -> Path:
-    """Design and render a thumbnail; writes ``out`` and ``out`` with a .json suffix."""
+    """Design and render a thumbnail; writes ``out`` and ``out`` with a .json suffix.
+
+    ``title`` is the video's title, which Gemini reads; ``text`` is what to print,
+    if the caller already knows (else see :func:`choose_text`).
+    """
     spec = design(image_path, title, cta_text, use_ai=use_ai)
-    render(image_path, title, spec, out, SIZES.get(aspect, SIZES["16:9"]), cta_text)
+    words, text_source = choose_text(title, spec, text)
+    render(image_path, words, spec, out, SIZES.get(aspect, SIZES["16:9"]), cta_text)
     out.with_suffix(".json").write_text(
         json.dumps(
-            {"title": title, "source_image": str(image_path), **spec.model_dump()}, indent=2
+            {
+                "title": title,
+                "text": words,
+                "text_source": text_source,
+                "source_image": str(image_path),
+                **spec.model_dump(),
+            },
+            indent=2,
+            ensure_ascii=False,
         ),
         encoding="utf-8",
     )
-    log.info("Thumbnail (%s design, score %d): %s", spec.source, spec.aesthetic_score, out)
+    log.info(
+        "Thumbnail '%s' (%s design, score %d): %s",
+        words,
+        spec.source,
+        spec.aesthetic_score,
+        out,
+    )
     return out
 
 
@@ -461,8 +563,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--aspect", default="16:9", choices=sorted(SIZES))
     p.add_argument("--cta", default="", help='optional call to action, e.g. "Watch now"')
     p.add_argument("--no-ai", action="store_true", help="skip Gemini; use the local design")
+    p.add_argument(
+        "--text", default="", help="words to print (default: a short headline from the title)"
+    )
     args = p.parse_args(argv)
-    make_thumbnail(args.image, args.title, args.out, args.aspect, args.cta, not args.no_ai)
+    make_thumbnail(
+        args.image, args.title, args.out, args.aspect, args.cta, not args.no_ai, args.text
+    )
     print(args.out)
     return 0
 

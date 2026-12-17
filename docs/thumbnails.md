@@ -14,8 +14,25 @@ IntelliThumb (the `Google-AI-Studio` repo), which replaces the separate
    Without `GEMINI_API_KEY`, or if the call fails, a local design is used: a
    yellow or white title (whichever contrasts with the frame) with a thick
    black outline.
-2. **Render.** Pillow applies the filters (vibrance, sharpen, contrast,
-   brightness, vignette), then writes the title in capitals, as large as it
+2. **Words.** The thumbnail carries a few words, not the whole title: a
+   10-word title shrinks to small print on a phone, while two to five words
+   read at a glance. The words are, first found:
+   * what you give: `--thumb-text` on `make_video.py`, `--text` on
+     `studio.thumbnail`, or a script's `thumbnail_text` (the finance and
+     Psychology Shorts script writers now ask the model for one);
+   * Gemini's suggestion, asked for in the same design call. It is used only if
+     it is six words or fewer and has no number the title doesn't have, so a
+     thumbnail never shows a figure the video doesn't;
+   * the title's headline part: a title over five words is cut at a colon, a
+     spaced dash or a bar, and bracketed asides are dropped ("RBI Repo Rate
+     Cut: What It Means for Your EMI" becomes "RBI REPO RATE CUT"). A long title
+     with no such break is kept whole rather than cut mid-sentence.
+
+   Hashtags and emoji are left off. `thumbnail.json` records the words under
+   `text` and where they came from under `text_source` (`given`, `gemini`,
+   `headline` or `title`).
+3. **Render.** Pillow applies the filters (vibrance, sharpen, contrast,
+   brightness, vignette), then writes the words in capitals, as large as it
    fits on up to three lines, in the calmest third of the frame so it does not
    cover the subject. IntelliThumb asked an image model to draw the text; drawing
    it locally keeps every letter of the title correct.
@@ -27,9 +44,9 @@ Sizes follow the video: 1280x720 for 16:9, 720x1280 for 9:16 Shorts and
 
 | Entry point | Output |
 |---|---|
-| `make_video.py` | `data/videos/<slug>/thumbnail.jpg` and `thumbnail.json` (`--no-thumbnail` to skip, `--cta "New"` for a badge) |
+| `make_video.py` | `data/videos/<slug>/thumbnail.jpg` and `thumbnail.json` (`--no-thumbnail` to skip, `--cta "New"` for a badge, `--thumb-text "Rate cut"` for your own words) |
 | `run_pipeline.py`, `rerun_approved.py` | `data/output/<hash>_final_thumbnail.jpg`, set on the YouTube video after upload |
-| `python3 -m studio.thumbnail frame.png "Title" --out thumb.jpg` | one thumbnail by hand (`--aspect`, `--cta`, `--no-ai`) |
+| `python3 -m studio.thumbnail frame.png "Title" --out thumb.jpg` | one thumbnail by hand (`--aspect`, `--cta`, `--no-ai`, `--text`) |
 
 `thumbnail.json` records the design and whether it came from Gemini or the
 local fallback.
@@ -47,6 +64,7 @@ publisher logs a warning and the upload still counts as a success.
 
 ## Not ported (yet)
 
-IntelliThumb's title and CTA suggestions, its image-edit step and its YouTube
-Analytics strategy view are left for later; the analytics view fits the
+IntelliThumb's thumbnail-text suggestion is now in (see **Words** above). Its
+CTA suggestions, its image-edit step and its YouTube Analytics strategy view are
+left for later; the analytics view fits the
 roadmap's analytics feedback step.

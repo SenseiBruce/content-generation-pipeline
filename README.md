@@ -37,7 +37,9 @@ voices + Pollinations images); add keys in `.env` for better providers. Full
 details, provider list and design notes: [docs/script-to-video.md](docs/script-to-video.md).
 
 Thumbnails: every video gets a title thumbnail from its hook image, designed by
-Gemini when `GEMINI_API_KEY` is set. Make one by hand with
+Gemini when `GEMINI_API_KEY` is set. It prints two to five punchy words (the
+script's `thumbnail_text`, Gemini's suggestion or the title's headline part)
+rather than the whole title; `--thumb-text` sets your own. Make one by hand with
 `python3 -m studio.thumbnail frame.png "Title" --out thumb.jpg`. See
 [docs/thumbnails.md](docs/thumbnails.md).
 

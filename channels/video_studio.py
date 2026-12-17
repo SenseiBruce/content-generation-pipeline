@@ -188,6 +188,9 @@ def to_plan(data: Dict[str, Any], channel: Optional[Channel] = None) -> VideoPla
     tone = _str(data, "voiceover_tone")
     if tone:
         plan.voiceover_tone = tone  # type: ignore[attr-defined]
+    thumb = _str(data, "thumbnail_text")
+    if thumb:
+        plan.thumbnail_text = thumb  # type: ignore[attr-defined]
     return plan
 
 

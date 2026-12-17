@@ -109,6 +109,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--no-thumbnail", action="store_true", help="do not write thumbnail.jpg")
     p.add_argument("--cta", default="", help='call-to-action badge on the thumbnail, e.g. "New"')
     p.add_argument(
+        "--thumb-text",
+        default="",
+        help="words on the thumbnail (default: a short headline from the title)",
+    )
+    p.add_argument(
         "--transition", type=float, default=None, help="crossfade seconds (0 = hard cuts)"
     )
     p.add_argument("--music", type=Path, help="optional background music file")
@@ -130,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         music_volume=args.music_volume,
         thumbnail=not args.no_thumbnail,
         cta=args.cta,
+        thumb_text=args.thumb_text,
         max_cost=args.max_cost,
     )
     if args.transition is not None:

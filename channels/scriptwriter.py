@@ -33,7 +33,8 @@ Audience: {channel.audience}. Niche: {channel.niche}.
 {channel.script_brief}
 {GUARDRAILS}
 Return JSON with exactly these keys:
-"title" (under 70 characters), "hook", "nlp_concept", "script", "call_to_action",
+"title" (under 70 characters), "thumbnail_text" (2-5 punchy words for the
+thumbnail, no number that isn't in the script), "hook", "nlp_concept", "script", "call_to_action",
 "hashtags" (5-8 strings without #), "keywords" (3-6 strings),
 "scenes": exactly 4 objects for the times {", ".join(BEATS)}, each with
 "time", "text" (what the narrator says, 20-40 words, beats 1 and 4 shorter),
