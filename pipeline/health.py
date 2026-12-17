@@ -81,6 +81,12 @@ def inspect_health(
         payload["reason"] = f"last run aborted: {abort_reason or 'aborted'}"
         return payload
 
+    failure_reason = last_entry.get("failure_reason")
+    if status == "failed" and failure_reason:
+        # Videos were made but none reached YouTube (see run_pipeline.py).
+        payload["reason"] = f"last run failed: {failure_reason}"
+        return payload
+
     payload["ok"] = True
     payload["reason"] = "ok"
     return payload
@@ -95,7 +101,7 @@ def check_health(
     Return (exit_code, reason).
 
     0 — state exists, last_run is within max_age_hours, last recorded status is not aborted.
-    1 — missing, corrupt, stale, or last run aborted.
+    1 — missing, corrupt, stale, last run aborted, or last run's uploads all failed.
     """
     payload = inspect_health(state_file, max_age_hours, now)
     return (0 if payload["ok"] else 1, str(payload["reason"]))
