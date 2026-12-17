@@ -293,16 +293,27 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+(?:[.,]\d+)*", text))
 
 
-def usable_suggestion(suggestion: str, title: str) -> str:
-    """Gemini's thumbnail words if they are short and bring in no number of their own."""
+def usable_suggestion(suggestion: str, source: str, who: str = "Gemini's") -> str:
+    """A model's thumbnail words if they are short and bring in no number ``source`` lacks.
+
+    ``source`` is what the video actually says: the title for Gemini, the title
+    and narration for a script writer's ``thumbnail_text``.
+    """
     text = _tidy(suggestion)
     words = text.split()
     if not words or len(words) > MAX_SUGGESTED_WORDS or len(text) > 40:
         return ""
-    if not _numbers(text) <= _numbers(title):
-        log.info("Ignoring Gemini's thumbnail text %r: a number not in the title.", text)
+    if not _numbers(text) <= _numbers(source):
+        log.info("Ignoring %s thumbnail text %r: a number the video doesn't say.", who, text)
         return ""
     return text
+
+
+def script_text(suggestion: str, title: str, narration: str) -> str:
+    """A script writer's ``thumbnail_text``, checked like Gemini's against what is said."""
+    if not suggestion.strip():
+        return ""
+    return usable_suggestion(suggestion, f"{title} {narration}", "the script's")
 
 
 def choose_text(title: str, spec: DesignSpec, given: str = "") -> Tuple[str, str]:

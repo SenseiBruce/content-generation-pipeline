@@ -23,6 +23,18 @@ def thumbnail_path_for(video_path: Path) -> Path:
     return video_path.with_name(f"{video_path.stem}_thumbnail.jpg")
 
 
+def _spoken(script: dict) -> str:
+    """Everything the video says or shows as text: narration and captions."""
+    parts = []
+    for scene in script.get("scenes") or []:
+        if isinstance(scene, dict):
+            parts.append(str(scene.get("voice_over") or ""))
+            caption = scene.get("caption")
+            if isinstance(caption, dict):
+                parts.append(str(caption.get("text") or ""))
+    return " ".join(parts)
+
+
 def make_for_script(
     script: dict, image_map: Dict[int, Path], video_path: Path, use_ai: bool = True
 ) -> Optional[Path]:
@@ -32,7 +44,7 @@ def make_for_script(
         return None
     hook_image = image_map[min(image_map)]
     title = str(script.get("title") or "").strip()
-    words = str(script.get("thumbnail_text") or "").strip()
+    words = thumbnail.script_text(str(script.get("thumbnail_text") or ""), title, _spoken(script))
     if not (title or words):
         log.warning("Script has no title; skipping thumbnail.")
         return None

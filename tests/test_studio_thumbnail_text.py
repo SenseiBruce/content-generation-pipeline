@@ -183,3 +183,53 @@ def test_plain_plans_leave_the_choice_to_the_thumbnail_stage(tmp_path: Path, mon
     )
     _make_thumbnail(plan, tmp_path / "f.png", tmp_path, Options())
     assert seen["text"] == ""
+
+
+# ── A script writer's thumbnail_text is model-written: check it like Gemini's ──
+
+
+def test_script_text_allows_numbers_the_narration_says():
+    title = "RBI cuts the repo rate"
+    said = "The repo rate is now 6.25 percent, the first cut in two years."
+    assert thumbnail.script_text("RATE NOW 6.25", title, said) == "RATE NOW 6.25"
+    assert thumbnail.script_text("RATE NOW 5.75", title, said) == ""
+    assert thumbnail.script_text("", title, said) == ""
+
+
+def test_finance_thumbnailer_drops_a_made_up_number(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    images = {1: _frame(tmp_path / "a.png")}
+    script = {
+        "title": "RBI Repo Rate Cut: What It Means for Your Home Loan EMI",
+        "thumbnail_text": "EMI DROPS 40%",
+        "scenes": [
+            {"voice_over": "Your EMI just got cheaper.", "caption": {"text": "EMI relief"}},
+        ],
+    }
+    out = thumbnailer.make_for_script(script, images, tmp_path / "abc_final.mp4")
+    assert out is not None
+    meta = json.loads(out.with_suffix(".json").read_text())
+    assert meta["text"] == "RBI Repo Rate Cut" and meta["text_source"] == "headline"
+
+
+def test_finance_thumbnailer_keeps_a_number_from_the_captions(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    images = {1: _frame(tmp_path / "a.png")}
+    script = {
+        "title": "RBI cuts the repo rate",
+        "thumbnail_text": "REPO AT 6.25%",
+        "scenes": [{"voice_over": "Big news today.", "caption": {"text": "Repo now 6.25%"}}],
+    }
+    out = thumbnailer.make_for_script(script, images, tmp_path / "abc_final.mp4")
+    assert out is not None
+    assert json.loads(out.with_suffix(".json").read_text())["text"] == "REPO AT 6.25%"
+
+
+def test_channel_plans_drop_a_made_up_number():
+    data = {
+        "title": "Anchoring: why the first number you hear sets the price",
+        "thumbnail_text": "93% FALL FOR IT",
+        "scenes": [{"time": "0-10s", "text": "The first number you hear sticks."}],
+    }
+    plan = video_studio.to_plan(data, PSYCH)
+    assert getattr(plan, "thumbnail_text", "") == ""

@@ -17,20 +17,22 @@ IntelliThumb (the `Google-AI-Studio` repo), which replaces the separate
 2. **Words.** The thumbnail carries a few words, not the whole title: a
    10-word title shrinks to small print on a phone, while two to five words
    read at a glance. The words are, first found:
-   * what you give: `--thumb-text` on `make_video.py`, `--text` on
-     `studio.thumbnail`, or a script's `thumbnail_text` (the finance and
-     Psychology Shorts script writers now ask the model for one);
-   * Gemini's suggestion, asked for in the same design call. It is used only if
-     it is six words or fewer and has no number the title doesn't have, so a
-     thumbnail never shows a figure the video doesn't;
+   * what you give: `--thumb-text` on `make_video.py` or `--text` on
+     `studio.thumbnail`, used as written;
+   * a script's `thumbnail_text` (the finance and Psychology Shorts script
+     writers now ask the model for one), used only if it is six words or fewer
+     and has no number that the title, narration or captions don't have;
+   * Gemini's suggestion, asked for in the same design call, with the same
+     check against the title. So a thumbnail never shows a figure the video
+     doesn't;
    * the title's headline part: a title over five words is cut at a colon, a
      spaced dash or a bar, and bracketed asides are dropped ("RBI Repo Rate
      Cut: What It Means for Your EMI" becomes "RBI REPO RATE CUT"). A long title
      with no such break is kept whole rather than cut mid-sentence.
 
    Hashtags and emoji are left off. `thumbnail.json` records the words under
-   `text` and where they came from under `text_source` (`given`, `gemini`,
-   `headline` or `title`).
+   `text` and where they came from under `text_source` (`given` for yours or
+   the script's, `gemini`, `headline` or `title`).
 3. **Render.** Pillow applies the filters (vibrance, sharpen, contrast,
    brightness, vignette), then writes the words in capitals, as large as it
    fits on up to three lines, in the calmest third of the frame so it does not
