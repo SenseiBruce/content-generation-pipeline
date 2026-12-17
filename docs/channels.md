@@ -137,6 +137,33 @@ two after it goes public. Videos without one are listed as skipped.
 (21:30 IST, morning in New York). Sign in and do one run by hand first, then
 `openclaw register openclaw_psych_task.yaml`.
 
+### The upload queue
+
+Videos rendered without `--upload` (a script-bank batch, a `--plan-only`
+review rendered later, an upload that failed) wait in their folders. Two
+commands deal with them:
+
+```bash
+python3 run_channel.py psych --queue            # scheduled uploads, then what's waiting
+python3 run_channel.py psych --publish-next 3   # upload the 3 oldest waiting videos
+```
+
+`--queue` lists every upload whose publish time is still ahead, soonest first,
+in the channel's own time zone, then the rendered videos with no `upload.json`,
+oldest render first. It reads only local files.
+
+`--publish-next N` uploads the N oldest waiting videos, one after another, each
+into its own publish slot, exactly as `--publish` would. It stops at the first
+failure, so a refused upload (for example YouTube's daily API quota, about five
+uploads a day on a new Google Cloud project) leaves the rest waiting for the
+next run. Run it daily, for example from a second OpenClaw task, to drain a
+backlog at a steady pace.
+
+When the next four days of slots are full, the next free slot further out is
+taken (up to 60 days ahead, with a warning in the log). Before, a full four
+days put every further upload into the same fallback slot, so several videos
+would publish at the same moment.
+
 ## Adding a channel
 
 Write a `Channel` in `channels/<key>.py` (audience, niche, look, script brief,
