@@ -245,6 +245,74 @@ def set_thumbnail(youtube, video_id: str, thumbnail_path: Path) -> bool:
     return True
 
 
+CAPTION_NAME = "English"
+
+
+def _has_own_caption_track(youtube, video_id: str, language: str) -> bool:
+    """True when the video already has a caption track we (or someone) uploaded in ``language``.
+
+    YouTube's automatic captions (``trackKind`` ``asr``) don't count: they are often
+    wrong on names and numbers, which is what an uploaded track fixes.
+    """
+    resp = youtube.captions().list(part="snippet", videoId=video_id).execute()
+    for item in resp.get("items", []):
+        snippet = item.get("snippet", {})
+        kind = str(snippet.get("trackKind", "")).lower()
+        lang = str(snippet.get("language", "")).lower()
+        if kind != "asr" and lang.split("-")[0] == language.lower().split("-")[0]:
+            return True
+    return False
+
+
+def add_caption_track(
+    video_id: str,
+    srt_path: Path,
+    token_file: Path = TOKEN_FILE,
+    language: str = "en",
+    name: str = CAPTION_NAME,
+    youtube=None,
+) -> str:
+    """
+    Upload the video's own subtitles (an SRT made from the voice's word timings) to YouTube.
+
+    Viewers then get exact closed captions instead of YouTube's automatic ones, and
+    the words are readable by YouTube search. A video that already has an uploaded
+    track in that language is left alone, so running this twice never adds a copy.
+
+    Returns ``"added"``, ``"exists"`` or ``"failed"``. A failure is logged and never
+    raises: the video itself is already up.
+    """
+    srt = Path(srt_path)
+    if not srt.is_file() or not srt.read_text(encoding="utf-8").strip():
+        log.warning("Captions %s missing or empty; YouTube keeps its automatic ones.", srt)
+        return "failed"
+    try:
+        from googleapiclient.http import MediaFileUpload
+
+        if youtube is None:
+            youtube = _get_youtube_client(token_file)
+        if _has_own_caption_track(youtube, video_id, language):
+            log.info("Captions already on %s; not adding another track.", video_id)
+            return "exists"
+        youtube.captions().insert(
+            part="snippet",
+            body={
+                "snippet": {
+                    "videoId": video_id,
+                    "language": language,
+                    "name": name,
+                    "isDraft": False,
+                }
+            },
+            media_body=MediaFileUpload(str(srt), mimetype="application/octet-stream"),
+        ).execute()
+    except Exception as exc:  # noqa: BLE001 - never fail an upload over its captions
+        log.warning("Could not add captions to %s: %s", video_id, exc)
+        return "failed"
+    log.info("Captions added to %s (%s)", video_id, language)
+    return "added"
+
+
 def upload_video(
     video_path: Path, script: dict, thumbnail_path: Optional[Path] = None
 ) -> Optional[str]:
