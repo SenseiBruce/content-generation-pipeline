@@ -10,6 +10,8 @@ run_channel.py — make a video for one of the extra channels.
     python3 run_channel.py psych --vault ../video-studio/vault/scripts   # check old scripts
     python3 run_channel.py psych --upload                 # render, then upload to its channel
     python3 run_channel.py psych --publish data/channels/psych/videos/<slug>   # upload one
+    python3 run_channel.py psych --queue                  # what's scheduled, what's waiting
+    python3 run_channel.py psych --publish-next 3         # upload the 3 oldest waiting videos
     python3 run_channel.py psych --stats                  # views and watch share per upload
     python3 run_channel.py psych --dropoff                # which scene loses viewers
     python3 run_channel.py psych --add-captions           # put captions on older uploads
@@ -17,6 +19,8 @@ run_channel.py — make a video for one of the extra channels.
 Uploads use the channel's own YouTube login (python3 auth_youtube.py --channel psych),
 never the finance channel's. A video goes up private and publishes at the channel's
 next free slot from tomorrow on; upload.json records it so it is never sent twice.
+--publish-next N uploads the N oldest rendered videos not yet uploaded (script-bank
+batches included), each into its own slot; --queue lists them and what is scheduled.
 --stats (and every --upload run, before it picks a topic) reads each upload's results
 into performance.json, which steers the next topic toward what does well.
 --dropoff maps each upload's audience-retention curve onto its scenes.
@@ -35,6 +39,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -56,6 +61,9 @@ from channels.base import Channel
 from channels.topics import Topic
 from studio import costs, director, voice
 from studio.run import Options, render, save_plan
+
+# An upload costs 1,600 of the 10,000 YouTube API units a project gets a day by default.
+DAILY_UPLOAD_GUIDE = 5
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -86,6 +94,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--publish", type=Path, metavar="FOLDER", help="upload an already rendered video and stop"
+    )
+    p.add_argument(
+        "--publish-next",
+        type=int,
+        metavar="N",
+        help="upload the N oldest rendered videos that aren't on YouTube yet, and stop",
+    )
+    p.add_argument(
+        "--queue",
+        action="store_true",
+        help="list scheduled uploads and rendered videos still waiting, and stop",
     )
     p.add_argument(
         "--stats", action="store_true", help="fetch each upload's YouTube results and stop"
@@ -305,6 +324,107 @@ def refresh_quietly(channel: Channel) -> None:
         print(f"Results not refreshed ({exc}); picking a topic without them", file=sys.stderr)
 
 
+def waiting_videos(channel: Channel) -> list[Path]:
+    """Rendered videos of this channel with no upload.json yet, oldest render first."""
+    root = channel.data_dir / "videos"
+    if not root.exists():
+        return []
+    folders = []
+    for final in root.rglob("final.mp4"):
+        folder = final.parent
+        if (folder / "upload.json").exists() or not (folder / "metadata.json").exists():
+            continue
+        try:
+            meta = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if meta.get("channel") and meta["channel"] != channel.key:
+            continue
+        folders.append(folder)
+    return sorted(folders, key=lambda f: ((f / "final.mp4").stat().st_mtime, str(f)))
+
+
+def scheduled_uploads(channel: Channel) -> list[tuple[datetime, Path, dict]]:
+    """Uploads whose publish time is still ahead, soonest first."""
+    now = datetime.now(timezone.utc)
+    rows = []
+    for record in channel.data_dir.rglob("upload.json") if channel.data_dir.exists() else []:
+        try:
+            data = json.loads(record.read_text(encoding="utf-8"))
+            at = datetime.fromisoformat(str(data.get("publish_at", "")).replace("Z", "+00:00"))
+        except (OSError, ValueError):
+            continue
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        if at > now:
+            rows.append((at, record.parent, data))
+    return sorted(rows, key=lambda row: row[0])
+
+
+def _title(folder: Path) -> str:
+    try:
+        meta = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return folder.name
+    return str(meta.get("title") or folder.name)
+
+
+def format_queue(channel: Channel) -> str:
+    """What goes out when (in the channel's own time zone), then what is waiting."""
+    try:
+        zone = ZoneInfo(channel.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    lines = [f"{channel.display_name}"]
+    scheduled = scheduled_uploads(channel)
+    lines.append(f"Scheduled on YouTube: {len(scheduled)}")
+    for at, folder, data in scheduled:
+        local = at.astimezone(zone).strftime("%a %d %b %H:%M %Z")
+        lines.append(f"  {local}  {_title(folder)}  {data.get('url', '')}".rstrip())
+    waiting = waiting_videos(channel)
+    lines.append(f"Rendered, not uploaded: {len(waiting)}")
+    for folder in waiting[:20]:
+        lines.append(f"  {_title(folder)}  ({folder})")
+    if len(waiting) > 20:
+        lines.append(f"  ... and {len(waiting) - 20} more")
+    if waiting:
+        lines.append(f"Upload the oldest: python3 run_channel.py {channel.key} --publish-next 1")
+    return "\n".join(lines)
+
+
+def publish_next(channel: Channel, count: int) -> int:
+    """Upload the ``count`` oldest waiting videos; stop at the first failure."""
+    if count < 1:
+        print("error: --publish-next needs a number of videos, 1 or more", file=sys.stderr)
+        return 2
+    waiting = waiting_videos(channel)
+    if not waiting:
+        print(f"Nothing waiting: every rendered {channel.display_name} video is uploaded.")
+        return 0
+    problem = login_problem(channel)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 4
+    if count > DAILY_UPLOAD_GUIDE:
+        print(
+            f"Note: YouTube's default API quota allows about {DAILY_UPLOAD_GUIDE} uploads a day; "
+            "later ones may be refused until it resets (midnight Pacific time)."
+        )
+    sent = 0
+    for folder in waiting[:count]:
+        print(f"\n[{sent + 1}/{min(count, len(waiting))}] {_title(folder)}")
+        code = publish_folder(channel, folder)
+        if code != 0:
+            print(
+                f"Stopped after {sent} upload(s); {len(waiting) - sent} still waiting.",
+                file=sys.stderr,
+            )
+            return code
+        sent += 1
+    print(f"\nUploaded {sent}; {len(waiting) - sent} still waiting.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.list:
@@ -331,6 +451,11 @@ def main(argv: list[str] | None = None) -> int:
         return add_missing_captions(channel)
     if args.publish:
         return publish_folder(channel, args.publish)
+    if args.queue:
+        print(format_queue(channel))
+        return 0
+    if args.publish_next is not None:
+        return publish_next(channel, args.publish_next)
     if args.upload and not args.plan_only:
         problem = login_problem(channel)
         if problem:  # say so before spending anything on a render

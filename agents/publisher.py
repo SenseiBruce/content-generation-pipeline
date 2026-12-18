@@ -6,7 +6,8 @@ Schedules at India high-traffic time slots:
   7:30 AM IST | 12:30 PM IST | 6:30 PM IST | 9:00 PM IST
 
 Slot collision detection: checks existing scheduled videos before assigning.
-Looks up to LOOKAHEAD_DAYS ahead to find an open slot.
+Takes the first free slot from tomorrow on; when the next LOOKAHEAD_DAYS are full
+it keeps looking, up to MAX_QUEUE_DAYS, so a long queue never double-books a slot.
 
 Authentication: uses youtube_token.json (OAuth2 offline credentials).
 
@@ -49,8 +50,11 @@ PREFERRED_SLOTS_IST = [
 
 IST = "Asia/Kolkata"
 
-# How many days ahead to search for an open slot
+# Days ahead a free slot is expected; past this the queue is logged as running long.
 LOOKAHEAD_DAYS = 4
+# Days ahead searched before giving up and reusing a slot (a backlog of uploads
+# fills the first few days quickly; doubling up would publish two videos at once).
+MAX_QUEUE_DAYS = 60
 
 # Tags added to every upload for discoverability
 DEFAULT_TAGS = [
@@ -155,7 +159,7 @@ def _fetch_occupied_slots(youtube) -> set[datetime]:
 
             request = youtube.playlistItems().list_next(request, resp)
 
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as e:
+    except Exception as e:  # noqa: BLE001 - HttpError, network or a bad payload: never block an upload
         log.warning("Could not fetch scheduled videos for collision check: %s", e)
 
     return occupied
@@ -180,7 +184,7 @@ def _find_next_slot(
     else:
         search_base = start_from
 
-    for day_offset in range(LOOKAHEAD_DAYS + 1):
+    for day_offset in range(MAX_QUEUE_DAYS + 1):
         candidate_day = (search_base + timedelta(days=day_offset)).date()
         base = datetime(candidate_day.year, candidate_day.month, candidate_day.day)
 
@@ -192,6 +196,12 @@ def _find_next_slot(
             # Check collision (within same hour bucket)
             slot_rounded = utc_slot.replace(second=0, microsecond=0)
             if slot_rounded not in occupied:
+                if day_offset > LOOKAHEAD_DAYS:
+                    log.warning(
+                        "The next %d days of publish slots are full; queued %d days out.",
+                        LOOKAHEAD_DAYS,
+                        day_offset,
+                    )
                 log.info(
                     "Scheduled slot: %02d:%02d %s on %s (UTC: %s)",
                     hour,
@@ -208,7 +218,7 @@ def _find_next_slot(
     fallback_utc = slot_to_utc(fallback_day, hour, minute, tz)
     log.warning(
         "No free slot found in %d days — using fallback %02d:%02d %s next day",
-        LOOKAHEAD_DAYS,
+        MAX_QUEUE_DAYS,
         hour,
         minute,
         tz,
