@@ -285,12 +285,16 @@ tail -f logs/pipeline_$(date +%Y%m%d).log
 ```
 
 Pipeline run history (last 100 runs) is stored in `data/pipeline_state.json`.
-Aborted runs are recorded with `status: aborted` and `abort_reason`. When
-`ERROR_WEBHOOK_URL` is set, `run_pipeline._abort` POSTs that payload so a
-missed 6-hour OpenClaw slot can still page.
+Aborted runs are recorded with `status: aborted` and `abort_reason`, once: a
+run stopped on the time budget is no longer followed by a second `success`
+record. A run that made videos but got none of them onto YouTube (for example
+an expired login) is recorded as `status: failed` with `failure_reason` and
+`uploads_failed`. When `ERROR_WEBHOOK_URL` is set, both POST that payload so a
+missed 6-hour OpenClaw slot can still page. The analyst's feedback step runs
+once per run, after the uploads.
 
 Poll last-run health as machine-readable JSON (exit 0 = last run succeeded
-within 8 hours; exit 1 if missing, stale, or aborted):
+within 8 hours; exit 1 if missing, stale, aborted, or every upload failed):
 
 ```bash
 ./scripts/health_check.sh

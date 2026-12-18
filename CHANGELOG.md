@@ -31,6 +31,7 @@
 - `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together
 - Finance channel voiceover (`agents/voicer.py`): rupee amounts are read out ("₹5,000 crore" and "Rs 500" become "5,000 crore rupees" and "500 rupees" instead of losing the currency), and curly quotes, dashes and ellipses are turned into plain ones first, so words either side of a dash are no longer run together. A busy, loading (HTTP 202) or unreachable Voicebox is tried again, 3 tries with 5 s and 10 s waits (`VOICEBOX_RETRIES`, `VOICEBOX_RETRY_DELAY`), instead of dropping the whole video at the first failure; a refused request fails at once, and the voice step stops at the first scene that still fails (the video is skipped anyway) instead of spending the run's time on the rest. Audio is written to a temporary file first, so a cut-off download is never reused from the cache.
 - Bumped pillow, certifi, urllib3, oauthlib and pyasn1 to versions without known vulnerabilities
+- `run_pipeline.py`: a run stopped on the time budget mid-video was recorded as `aborted` and then again as `success`, so `health_check.sh` and WhatsApp `STATUS` said all was well; it now stays `aborted`. A run whose videos were all made but none uploaded (an expired YouTube login, quota) is recorded as `failed` with `failure_reason`, fires `ERROR_WEBHOOK_URL` and fails the health check, and `uploads_failed` counts failed uploads. The analyst's YouTube feedback step runs once after the uploads instead of once per uploaded video.
 
 ## Unreleased
 
