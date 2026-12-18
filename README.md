@@ -168,6 +168,8 @@ Edit `.env` and fill in:
 | `RUNWARE_API_KEY` | [runware.ai](https://runware.ai) dashboard |
 | `VOICEBOX_API_URL` | Voicebox server URL (default `http://localhost:8000`) |
 | `VOICEBOX_PROFILE_ID` | Voice profile ID from the Voicebox UI |
+| `VOICEBOX_RETRIES` | Tries per scene when Voicebox is busy, loading or unreachable (default `3`; waits 5 s, then 10 s) |
+| `VOICEBOX_RETRY_DELAY` | Seconds before the second try, doubling after each failure (default `5`) |
 | `ERROR_WEBHOOK_URL` | Optional HTTPS webhook fired when a run aborts (leave empty locally) |
 
 ### Step 2: YouTube OAuth Authentication (once only)
@@ -334,7 +336,7 @@ text file `data/pipeline_metrics.prom` (`pipeline_runs_total`,
 | `YouTube token not found` | Run `python3 auth_youtube.py` |
 | `ffmpeg not found` | Install FFmpeg (`brew install ffmpeg` or `apt-get install ffmpeg`) |
 | `VOICEBOX_PROFILE_ID is not set` | Create a profile in the Voicebox UI and add its ID to `.env` |
-| `Could not connect to Voicebox` | Start the Voicebox server and confirm `VOICEBOX_API_URL` |
+| `Could not connect to Voicebox` / `Voicebox failed 3 time(s)` | Start the Voicebox server and confirm `VOICEBOX_API_URL`; raise `VOICEBOX_RETRIES` if its model takes long to load |
 | `No new stories found` | Normal if all stories were seen in the last 6h run |
 | Judge keeps rejecting scripts | Lower `APPROVAL_THRESHOLD` in `agents/judge.py` (default 85) |
 
