@@ -78,6 +78,25 @@ YouTube allows it. `upload.json` in the video folder records the video id and
 publish time; a folder with one is never uploaded again. With `--upload` and no
 login, the run stops before rendering and says how to sign in.
 
+### Captions
+
+Every upload also gets the video's own `captions.srt` as its English caption
+track on YouTube. Those captions come from the voice's word timings, so names,
+numbers and terms are spelled the way the script wrote them, where YouTube's
+automatic captions often get them wrong, and YouTube can read the words for
+search. `upload.json` notes the outcome under `captions` (`added`, `exists` or
+`failed`). A refusal never fails the upload.
+
+```bash
+python3 run_channel.py psych --add-captions   # the same for uploads made before this
+```
+
+`--add-captions` goes through every upload whose `upload.json` doesn't say
+`added` or `exists`, skips a video that already has an uploaded English track
+(YouTube's automatic one doesn't count) and prints a count at the end. It uses
+the same login and permission as uploading. Each track costs 400 of the
+YouTube API's 10,000 daily quota units (an upload costs 1,600).
+
 ### Results
 
 ```bash

@@ -57,6 +57,7 @@ class Options:
     workers: int = 4
     thumbnail: bool = True  # write thumbnail.jpg from the first scene's image
     cta: str = ""  # optional call-to-action badge on the thumbnail
+    thumb_text: str = ""  # words on the thumbnail (default: the plan's, else from the title)
     max_cost: Optional[float] = None  # USD; stop before rendering if the estimate is higher
 
 
@@ -329,6 +330,7 @@ def _make_thumbnail(plan: VideoPlan, image: Path, folder: Path, opts: Options) -
             aspect=plan.aspect_ratio,
             cta_text=opts.cta,
             use_ai=opts.use_llm,
+            text=opts.thumb_text or str(getattr(plan, "thumbnail_text", "") or ""),
         )
     except Exception as exc:  # noqa: BLE001
         log.warning("Thumbnail failed (%s); the video is unaffected.", exc)
