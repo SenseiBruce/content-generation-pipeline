@@ -20,6 +20,8 @@ from pipeline import http_client
         ("A ₹2cr flat", "A 2 crore rupees flat"),
         ("INR 1.5 trillion", "1.5 trillion rupees"),
         ("Rates rose—and markets fell…", "Rates rose, and markets fell..."),
+        ("Returns of 5–7% in FY2024–25", "Returns of 5 to 7% in FY2024 to 25"),
+        ("The ₹ fell against the dollar", "The rupee fell against the dollar"),
         ("It’s “big” news", 'It\'s "big" news'),
         ("RBI hikes 🚀  repo   rate", "RBI hikes repo rate"),
     ],

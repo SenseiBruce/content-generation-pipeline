@@ -161,8 +161,11 @@ _SPOKEN_PUNCTUATION = {
     "\u2013": ", ",  # –
     "\u2026": "...",  # …
     "\u00a0": " ",  # no-break space
-    "\u20b9": " rupees ",  # a ₹ that is not in front of a number
+    "\u20b9": " rupee ",  # a ₹ that is not in front of a number: "the ₹ fell"
 }
+
+# "5–7%" and "FY2024–25" are ranges, read "5 to 7%", not "5, 7%".
+_NUMBER_RANGE = re.compile(r"(?<=\d)\s*[\u2013\u2014]\s*(?=\d)")
 
 _SHORT_UNITS = {"k": "thousand", "cr": "crore", "l": "lakh"}
 
@@ -187,6 +190,7 @@ def _sanitize_text(text: str) -> str:
     drops the currency nor runs two words together.
     """
     clean = _RUPEE_AMOUNT.sub(_say_rupees, text)
+    clean = _NUMBER_RANGE.sub(" to ", clean)
     for char, spoken in _SPOKEN_PUNCTUATION.items():
         clean = clean.replace(char, spoken)
     # Remove emoji and non-ASCII
