@@ -12,6 +12,7 @@ run_channel.py — make a video for one of the extra channels.
     python3 run_channel.py psych --publish data/channels/psych/videos/<slug>   # upload one
     python3 run_channel.py psych --stats                  # views and watch share per upload
     python3 run_channel.py psych --dropoff                # which scene loses viewers
+    python3 run_channel.py psych --add-captions           # put captions on older uploads
 
 Uploads use the channel's own YouTube login (python3 auth_youtube.py --channel psych),
 never the finance channel's. A video goes up private and publishes at the channel's
@@ -19,6 +20,8 @@ next free slot from tomorrow on; upload.json records it so it is never sent twic
 --stats (and every --upload run, before it picks a topic) reads each upload's results
 into performance.json, which steers the next topic toward what does well.
 --dropoff maps each upload's audience-retention curve onto its scenes.
+Every upload also gets the video's own captions.srt as its YouTube caption track;
+--add-captions does the same for uploads made before that.
 
 Outputs land in data/channels/<channel>/videos/<slug>/: the studio's final.mp4 and
 friends, plus script.json (what was written) and metadata.json (title,
@@ -91,6 +94,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--dropoff",
         action="store_true",
         help="show where viewers stop watching each upload, scene by scene, and stop",
+    )
+    p.add_argument(
+        "--add-captions",
+        action="store_true",
+        help="add the video's own captions to every upload that doesn't have them yet, and stop",
     )
     return p.parse_args(argv)
 
@@ -194,7 +202,60 @@ def publish_folder(channel: Channel, folder: Path) -> int:
         encoding="utf-8",
     )
     print(f"Uploaded {url}, private until {result['publish_at']} (UTC)")
+    captions = send_captions(channel, folder, result["video_id"])
+    if captions:
+        print(CAPTION_LINES[captions])
     return 0
+
+
+CAPTION_LINES = {
+    "added": "Captions added on YouTube (from captions.srt).",
+    "exists": "Captions were already on YouTube.",
+    "failed": "Captions not added (see the log); add them later with --add-captions.",
+}
+
+
+def send_captions(channel: Channel, folder: Path, video_id: str) -> str:
+    """Upload the folder's captions.srt to the video; note the outcome in upload.json.
+
+    Returns "" when the folder has no captions.srt, else what add_caption_track said.
+    """
+    srt, record = folder / "captions.srt", folder / "upload.json"
+    if not srt.exists():
+        return ""
+    outcome = publisher.add_caption_track(video_id, srt, channel.token_file)
+    if record.exists():
+        data = json.loads(record.read_text(encoding="utf-8"))
+        data["captions"] = outcome
+        record.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return outcome
+
+
+def add_missing_captions(channel: Channel) -> int:
+    """Give every upload without a caption track its own captions.srt."""
+    uploads = analytics.find_uploads(channel)
+    if not uploads:
+        print(f"{channel.display_name} has no uploads yet.")
+        return 0
+    problem = login_problem(channel)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 4
+    counts = {"added": 0, "exists": 0, "failed": 0, "no file": 0}
+    for row in uploads:
+        folder: Path = row["folder"]
+        done = json.loads((folder / "upload.json").read_text(encoding="utf-8"))
+        if done.get("captions") in ("added", "exists"):
+            counts["exists"] += 1
+            continue
+        outcome = send_captions(channel, folder, row["video_id"]) or "no file"
+        counts[outcome] += 1
+        print(f"{row['title']}: {outcome}")
+    print(
+        f"Captions: {counts['added']} added, {counts['exists']} already there, "
+        f"{counts['failed']} failed, {counts['no file']} without captions.srt"
+    )
+    return 5 if counts["failed"] else 0
 
 
 def show_stats(channel: Channel) -> int:
@@ -266,6 +327,8 @@ def main(argv: list[str] | None = None) -> int:
         return show_stats(channel)
     if args.dropoff:
         return show_dropoff(channel)
+    if args.add_captions:
+        return add_missing_captions(channel)
     if args.publish:
         return publish_folder(channel, args.publish)
     if args.upload and not args.plan_only:

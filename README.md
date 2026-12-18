@@ -71,13 +71,15 @@ python3 auth_youtube.py --channel psych       # once: sign in to the Psychology 
 python3 run_channel.py psych --upload         # render, then upload with that login
 python3 run_channel.py psych --stats          # views and watch share per upload
 python3 run_channel.py psych --dropoff        # which scene loses viewers
+python3 run_channel.py psych --add-captions   # captions on older uploads
 ```
 
 Videos land in `data/channels/psych/videos/<slug>/` with a `metadata.json`
 (title, description, tags, publish times). With `--upload` (or
 `--publish <folder>` for one already made) the video goes up private on the
 channel's own YouTube and publishes at its next free slot in New York time;
-`upload.json` records it so it is never sent twice. `openclaw_psych_task.yaml`
+`upload.json` records it so it is never sent twice. Each upload gets the
+video's own captions as its YouTube caption track. `openclaw_psych_task.yaml`
 runs it once a day. Each run first reads the channel's YouTube results and leans
 the next topic toward what does well. Details in [docs/channels.md](docs/channels.md).
 
