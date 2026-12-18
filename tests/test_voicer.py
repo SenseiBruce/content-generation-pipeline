@@ -18,6 +18,8 @@ from pipeline import http_client
         ("You now pay Rs. 500 a month", "You now pay 500 rupees a month"),
         ("₹12 lakh income is tax free", "12 lakh rupees income is tax free"),
         ("A ₹2cr flat", "A 2 crore rupees flat"),
+        ("A ₹1.5 lakh crore budget", "A 1.5 lakh crore rupees budget"),
+        ("Rs 2 lakh cr deficit", "2 lakh crore rupees deficit"),
         ("INR 1.5 trillion", "1.5 trillion rupees"),
         ("Rates rose—and markets fell…", "Rates rose, and markets fell..."),
         ("Returns of 5–7% in FY2024–25", "Returns of 5 to 7% in FY2024 to 25"),

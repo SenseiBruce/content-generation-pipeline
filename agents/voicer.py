@@ -145,9 +145,11 @@ def _synthesize_with_voicebox(text: str, output_path: Path) -> bool:
     return False  # pragma: no cover - the loop always returns
 
 
+_RUPEE_UNIT = r"(?:lakh|crore|thousand|million|billion|trillion|k|cr|L)\b"
+# The unit may be compound, as in "₹1.5 lakh crore", so "rupees" goes after all of it.
 _RUPEE_AMOUNT = re.compile(
-    r"(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d+)?)(\s*(?:lakh|crore|thousand|million|billion|"
-    r"trillion|k|cr|L)\b)?",
+    r"(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d+)?)"
+    r"((?:\s*" + _RUPEE_UNIT + r")(?:\s+" + _RUPEE_UNIT + r")*)?",
     re.IGNORECASE,
 )
 
@@ -172,9 +174,9 @@ _SHORT_UNITS = {"k": "thousand", "cr": "crore", "l": "lakh"}
 
 def _say_rupees(match: "re.Match[str]") -> str:
     amount = match.group(1)
-    unit = (match.group(2) or "").strip()
-    if unit:
-        unit = _SHORT_UNITS.get(unit.lower(), unit.lower())
+    units = (match.group(2) or "").split()
+    if units:
+        unit = " ".join(_SHORT_UNITS.get(u.lower(), u.lower()) for u in units)
         return f"{amount} {unit} rupees"
     return f"{amount} rupees"
 
