@@ -38,6 +38,10 @@ lands in `data/channels/<channel>/videos/<entry-name>/` with the studio's files,
 `script.json` (the entry as written) and `metadata.json` (title, description,
 tags and publish slots, in the same shape as the channel's own videos).
 
+To put the rendered videos on YouTube a few a day, use
+`python3 run_channel.py psych --publish-next 3` (see "The upload queue" in
+`docs/channels.md`).
+
 A script counts as used once its video is rendered. That is recorded in
 `data/channels/<channel>/script_bank_state.json`, per bank file (by its path), apart from the
 channel's concept rotation in `state.json`. `--plan-only` uses nothing up.

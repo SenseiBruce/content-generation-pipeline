@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from channels.base import Channel
+from studio import thumbnail
 from studio.models import Scene, VideoPlan
 from studio.parser import parse_script, split_sentences
 
@@ -188,6 +189,11 @@ def to_plan(data: Dict[str, Any], channel: Optional[Channel] = None) -> VideoPla
     tone = _str(data, "voiceover_tone")
     if tone:
         plan.voiceover_tone = tone  # type: ignore[attr-defined]
+    # Model-written, so checked against what the video says (no invented numbers).
+    narration = " ".join(scene.narration for scene in scenes)
+    thumb = thumbnail.script_text(_str(data, "thumbnail_text"), title, narration)
+    if thumb:
+        plan.thumbnail_text = thumb  # type: ignore[attr-defined]
     return plan
 
 
