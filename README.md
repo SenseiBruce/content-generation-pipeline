@@ -37,7 +37,9 @@ voices + Pollinations images); add keys in `.env` for better providers. Full
 details, provider list and design notes: [docs/script-to-video.md](docs/script-to-video.md).
 
 Thumbnails: every video gets a title thumbnail from its hook image, designed by
-Gemini when `GEMINI_API_KEY` is set. Make one by hand with
+Gemini when `GEMINI_API_KEY` is set. It prints two to five punchy words (the
+script's `thumbnail_text`, Gemini's suggestion or the title's headline part)
+rather than the whole title; `--thumb-text` sets your own. Make one by hand with
 `python3 -m studio.thumbnail frame.png "Title" --out thumb.jpg`. See
 [docs/thumbnails.md](docs/thumbnails.md).
 
@@ -67,15 +69,19 @@ python3 run_channel.py psych --plan-only      # stop at plan.json to review it f
 python3 run_channel.py psych --from-video-studio path/to/latest.json
 python3 auth_youtube.py --channel psych       # once: sign in to the Psychology Shorts channel
 python3 run_channel.py psych --upload         # render, then upload with that login
+python3 run_channel.py psych --queue          # what's scheduled, what's waiting to go up
+python3 run_channel.py psych --publish-next 3 # upload the 3 oldest rendered videos
 python3 run_channel.py psych --stats          # views and watch share per upload
 python3 run_channel.py psych --dropoff        # which scene loses viewers
+python3 run_channel.py psych --add-captions   # captions on older uploads
 ```
 
 Videos land in `data/channels/psych/videos/<slug>/` with a `metadata.json`
 (title, description, tags, publish times). With `--upload` (or
 `--publish <folder>` for one already made) the video goes up private on the
 channel's own YouTube and publishes at its next free slot in New York time;
-`upload.json` records it so it is never sent twice. `openclaw_psych_task.yaml`
+`upload.json` records it so it is never sent twice. Each upload gets the
+video's own captions as its YouTube caption track. `openclaw_psych_task.yaml`
 runs it once a day. Each run first reads the channel's YouTube results and leans
 the next topic toward what does well. Details in [docs/channels.md](docs/channels.md).
 
@@ -162,6 +168,8 @@ Edit `.env` and fill in:
 | `RUNWARE_API_KEY` | [runware.ai](https://runware.ai) dashboard |
 | `VOICEBOX_API_URL` | Voicebox server URL (default `http://localhost:8000`) |
 | `VOICEBOX_PROFILE_ID` | Voice profile ID from the Voicebox UI |
+| `VOICEBOX_RETRIES` | Tries per scene when Voicebox is busy, loading or unreachable (default `3`; waits 5 s, then 10 s) |
+| `VOICEBOX_RETRY_DELAY` | Seconds before the second try, doubling after each failure (default `5`) |
 | `ERROR_WEBHOOK_URL` | Optional HTTPS webhook fired when a run aborts (leave empty locally) |
 
 ### Step 2: YouTube OAuth Authentication (once only)
@@ -332,7 +340,7 @@ text file `data/pipeline_metrics.prom` (`pipeline_runs_total`,
 | `YouTube token not found` | Run `python3 auth_youtube.py` |
 | `ffmpeg not found` | Install FFmpeg (`brew install ffmpeg` or `apt-get install ffmpeg`) |
 | `VOICEBOX_PROFILE_ID is not set` | Create a profile in the Voicebox UI and add its ID to `.env` |
-| `Could not connect to Voicebox` | Start the Voicebox server and confirm `VOICEBOX_API_URL` |
+| `Could not connect to Voicebox` / `Voicebox failed 3 time(s)` | Start the Voicebox server and confirm `VOICEBOX_API_URL`; raise `VOICEBOX_RETRIES` if its model takes long to load |
 | `No new stories found` | Normal if all stories were seen in the last 6h run |
 | Judge keeps rejecting scripts | Lower `APPROVAL_THRESHOLD` in `agents/judge.py` (default 85) |
 

@@ -11,6 +11,7 @@ STRICT OUTPUT RULES:
 - image_prompt: detailed visual metaphor — ABSOLUTELY NO text, letters, words, banners, captions, or titles in the scene
 - caption.text: 5 to 8 bold words summarizing the scene
 - title: SEO-optimized, under 60 characters, use high-volume keywords (Tax, RBI, Nifty, Salary, Budget)
+- thumbnail_text: 2 to 5 punchy words printed on the thumbnail (e.g. "REPO RATE CUT"); only numbers that appear in the script
 - description: 250–350 words with 3-4 paragraphs + 5 relevant hashtags + strong CTA
 - tags: A list of 15 to 20 highly specific SEO tags (no hashtags, just keywords)
 - project_name: max 30 characters, plain text slug
