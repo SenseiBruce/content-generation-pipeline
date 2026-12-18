@@ -78,6 +78,25 @@ YouTube allows it. `upload.json` in the video folder records the video id and
 publish time; a folder with one is never uploaded again. With `--upload` and no
 login, the run stops before rendering and says how to sign in.
 
+### Captions
+
+Every upload also gets the video's own `captions.srt` as its English caption
+track on YouTube. Those captions come from the voice's word timings, so names,
+numbers and terms are spelled the way the script wrote them, where YouTube's
+automatic captions often get them wrong, and YouTube can read the words for
+search. `upload.json` notes the outcome under `captions` (`added`, `exists` or
+`failed`). A refusal never fails the upload.
+
+```bash
+python3 run_channel.py psych --add-captions   # the same for uploads made before this
+```
+
+`--add-captions` goes through every upload whose `upload.json` doesn't say
+`added` or `exists`, skips a video that already has an uploaded English track
+(YouTube's automatic one doesn't count) and prints a count at the end. It uses
+the same login and permission as uploading. Each track costs 400 of the
+YouTube API's 10,000 daily quota units (an upload costs 1,600).
+
 ### Results
 
 ```bash
@@ -136,6 +155,33 @@ two after it goes public. Videos without one are listed as skipped.
 `openclaw_psych_task.yaml` runs `run_channel.py psych --upload` once a day
 (21:30 IST, morning in New York). Sign in and do one run by hand first, then
 `openclaw register openclaw_psych_task.yaml`.
+
+### The upload queue
+
+Videos rendered without `--upload` (a script-bank batch, a `--plan-only`
+review rendered later, an upload that failed) wait in their folders. Two
+commands deal with them:
+
+```bash
+python3 run_channel.py psych --queue            # scheduled uploads, then what's waiting
+python3 run_channel.py psych --publish-next 3   # upload the 3 oldest waiting videos
+```
+
+`--queue` lists every upload whose publish time is still ahead, soonest first,
+in the channel's own time zone, then the rendered videos with no `upload.json`,
+oldest render first. It reads only local files.
+
+`--publish-next N` uploads the N oldest waiting videos, one after another, each
+into its own publish slot, exactly as `--publish` would. It stops at the first
+failure, so a refused upload (for example YouTube's daily API quota, about five
+uploads a day on a new Google Cloud project) leaves the rest waiting for the
+next run. Run it daily, for example from a second OpenClaw task, to drain a
+backlog at a steady pace.
+
+When the next four days of slots are full, the next free slot further out is
+taken (up to 60 days ahead, with a warning in the log). Before, a full four
+days put every further upload into the same fallback slot, so several videos
+would publish at the same moment.
 
 ## Adding a channel
 

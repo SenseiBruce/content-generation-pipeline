@@ -6,7 +6,8 @@ Schedules at India high-traffic time slots:
   7:30 AM IST | 12:30 PM IST | 6:30 PM IST | 9:00 PM IST
 
 Slot collision detection: checks existing scheduled videos before assigning.
-Looks up to LOOKAHEAD_DAYS ahead to find an open slot.
+Takes the first free slot from tomorrow on; when the next LOOKAHEAD_DAYS are full
+it keeps looking, up to MAX_QUEUE_DAYS, so a long queue never double-books a slot.
 
 Authentication: uses youtube_token.json (OAuth2 offline credentials).
 
@@ -49,8 +50,11 @@ PREFERRED_SLOTS_IST = [
 
 IST = "Asia/Kolkata"
 
-# How many days ahead to search for an open slot
+# Days ahead a free slot is expected; past this the queue is logged as running long.
 LOOKAHEAD_DAYS = 4
+# Days ahead searched before giving up and reusing a slot (a backlog of uploads
+# fills the first few days quickly; doubling up would publish two videos at once).
+MAX_QUEUE_DAYS = 60
 
 # Tags added to every upload for discoverability
 DEFAULT_TAGS = [
@@ -155,7 +159,7 @@ def _fetch_occupied_slots(youtube) -> set[datetime]:
 
             request = youtube.playlistItems().list_next(request, resp)
 
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as e:
+    except Exception as e:  # noqa: BLE001 - HttpError, network or a bad payload: never block an upload
         log.warning("Could not fetch scheduled videos for collision check: %s", e)
 
     return occupied
@@ -180,7 +184,7 @@ def _find_next_slot(
     else:
         search_base = start_from
 
-    for day_offset in range(LOOKAHEAD_DAYS + 1):
+    for day_offset in range(MAX_QUEUE_DAYS + 1):
         candidate_day = (search_base + timedelta(days=day_offset)).date()
         base = datetime(candidate_day.year, candidate_day.month, candidate_day.day)
 
@@ -192,6 +196,12 @@ def _find_next_slot(
             # Check collision (within same hour bucket)
             slot_rounded = utc_slot.replace(second=0, microsecond=0)
             if slot_rounded not in occupied:
+                if day_offset > LOOKAHEAD_DAYS:
+                    log.warning(
+                        "The next %d days of publish slots are full; queued %d days out.",
+                        LOOKAHEAD_DAYS,
+                        day_offset,
+                    )
                 log.info(
                     "Scheduled slot: %02d:%02d %s on %s (UTC: %s)",
                     hour,
@@ -208,7 +218,7 @@ def _find_next_slot(
     fallback_utc = slot_to_utc(fallback_day, hour, minute, tz)
     log.warning(
         "No free slot found in %d days — using fallback %02d:%02d %s next day",
-        LOOKAHEAD_DAYS,
+        MAX_QUEUE_DAYS,
         hour,
         minute,
         tz,
@@ -243,6 +253,74 @@ def set_thumbnail(youtube, video_id: str, thumbnail_path: Path) -> bool:
         return False
     log.info("Thumbnail set for %s", video_id)
     return True
+
+
+CAPTION_NAME = "English"
+
+
+def _has_own_caption_track(youtube, video_id: str, language: str) -> bool:
+    """True when the video already has a caption track we (or someone) uploaded in ``language``.
+
+    YouTube's automatic captions (``trackKind`` ``asr``) don't count: they are often
+    wrong on names and numbers, which is what an uploaded track fixes.
+    """
+    resp = youtube.captions().list(part="snippet", videoId=video_id).execute()
+    for item in resp.get("items", []):
+        snippet = item.get("snippet", {})
+        kind = str(snippet.get("trackKind", "")).lower()
+        lang = str(snippet.get("language", "")).lower()
+        if kind != "asr" and lang.split("-")[0] == language.lower().split("-")[0]:
+            return True
+    return False
+
+
+def add_caption_track(
+    video_id: str,
+    srt_path: Path,
+    token_file: Path = TOKEN_FILE,
+    language: str = "en",
+    name: str = CAPTION_NAME,
+    youtube=None,
+) -> str:
+    """
+    Upload the video's own subtitles (an SRT made from the voice's word timings) to YouTube.
+
+    Viewers then get exact closed captions instead of YouTube's automatic ones, and
+    the words are readable by YouTube search. A video that already has an uploaded
+    track in that language is left alone, so running this twice never adds a copy.
+
+    Returns ``"added"``, ``"exists"`` or ``"failed"``. A failure is logged and never
+    raises: the video itself is already up.
+    """
+    srt = Path(srt_path)
+    if not srt.is_file() or not srt.read_text(encoding="utf-8").strip():
+        log.warning("Captions %s missing or empty; YouTube keeps its automatic ones.", srt)
+        return "failed"
+    try:
+        from googleapiclient.http import MediaFileUpload
+
+        if youtube is None:
+            youtube = _get_youtube_client(token_file)
+        if _has_own_caption_track(youtube, video_id, language):
+            log.info("Captions already on %s; not adding another track.", video_id)
+            return "exists"
+        youtube.captions().insert(
+            part="snippet",
+            body={
+                "snippet": {
+                    "videoId": video_id,
+                    "language": language,
+                    "name": name,
+                    "isDraft": False,
+                }
+            },
+            media_body=MediaFileUpload(str(srt), mimetype="application/octet-stream"),
+        ).execute()
+    except Exception as exc:  # noqa: BLE001 - never fail an upload over its captions
+        log.warning("Could not add captions to %s: %s", video_id, exc)
+        return "failed"
+    log.info("Captions added to %s (%s)", video_id, language)
+    return "added"
 
 
 def upload_video(
