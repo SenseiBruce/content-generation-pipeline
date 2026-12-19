@@ -171,6 +171,7 @@ Edit `.env` and fill in:
 | `VOICEBOX_RETRIES` | Tries per scene when Voicebox is busy, loading or unreachable (default `3`; waits 5 s, then 10 s) |
 | `VOICEBOX_RETRY_DELAY` | Seconds before the second try, doubling after each failure (default `5`) |
 | `ERROR_WEBHOOK_URL` | Optional HTTPS webhook fired when a run aborts (leave empty locally) |
+| `UPLOAD_CAPTIONS` | `0` stops finance uploads adding the video's own captions as a YouTube caption track (default on; about 450 API units a video) |
 
 ### Step 2: YouTube OAuth Authentication (once only)
 
