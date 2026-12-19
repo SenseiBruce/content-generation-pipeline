@@ -16,6 +16,7 @@ upload_channel_video(), at their own publish slots in their audience's time zone
 """
 
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence, Tuple
@@ -25,6 +26,7 @@ from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from pipeline.logger import get_logger
+from pipeline.openlens import SUMMARY_NAME, read_result
 from pipeline.schemas import YouTubeUploadResponse
 from pipeline.youtube_meta import clean_snippet
 
@@ -323,6 +325,33 @@ def add_caption_track(
     return "added"
 
 
+_OFF = {"0", "false", "no", "off"}
+
+
+def captions_enabled() -> bool:
+    """Finance uploads add their own captions unless ``UPLOAD_CAPTIONS`` is 0/false/no/off."""
+    return os.environ.get("UPLOAD_CAPTIONS", "").strip().lower() not in _OFF
+
+
+def finance_captions_for(video_path: Path) -> Optional[Path]:
+    """
+    The subtitles that match a finance render, or None.
+
+    The stitcher writes ``<hash>_<name>_final.srt`` next to ``_final.mp4``. When the
+    upload is OpenLens's cut instead (a ``*_openlens`` folder), only OpenLens's own
+    subtitles fit it: the stitcher's would run ahead of the voice after every cut.
+    """
+    video = Path(video_path)
+    if video.parent.name.endswith("_openlens"):
+        summary = video.parent / SUMMARY_NAME
+        result = read_result(summary) if summary.is_file() else None
+        if result is not None and result.video.resolve() == video.resolve():
+            return result.subtitles
+        return None
+    srt = video.with_suffix(".srt")
+    return srt if srt.is_file() and srt.stat().st_size > 0 else None
+
+
 def upload_video(
     video_path: Path, script: dict, thumbnail_path: Optional[Path] = None
 ) -> Optional[str]:
@@ -333,6 +362,10 @@ def upload_video(
         video_path: Path to the final MP4 file.
         script:     Approved script dict (provides title, description, tags).
         thumbnail_path: Optional custom thumbnail, set after the upload succeeds.
+
+    After the upload the video's own subtitles (see ``finance_captions_for``) go up
+    as its English caption track, unless ``UPLOAD_CAPTIONS=0``. A missing file or a
+    refused track only logs: the video is already up.
 
     Returns:
         YouTube video ID string on success, None on failure.
@@ -416,6 +449,12 @@ def upload_video(
         log.error("Upload failed for '%s': %s", project_name, e)
         return None
 
+    if video_id and captions_enabled():
+        captions = finance_captions_for(video_path)
+        if captions is None:
+            log.info("No captions file for %s; YouTube keeps its automatic ones.", video_path)
+        else:
+            add_caption_track(video_id, captions, youtube=youtube)
     return video_id
 
 
