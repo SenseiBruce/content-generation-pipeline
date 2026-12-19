@@ -264,8 +264,10 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
 
         if dry_run:
             log.info(
-                "Dry run: skipping YouTube upload. Video saved locally at: %s",
+                "Dry run: skipping YouTube upload. Video saved locally at: %s "
+                "(upload it later as it is: python3 rerun_approved.py %s --upload-only)",
                 final_video_path,
+                story_hash,
             )
             summary["dry_run"] = True
             continue
@@ -293,9 +295,11 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         else:
             summary["uploads_failed"] += 1
             log.warning(
-                "Upload failed for '%s'. Video saved locally at: %s",
+                "Upload failed for '%s'. Video saved locally at: %s "
+                "(try again without rendering: python3 rerun_approved.py %s --upload-only)",
                 project_name,
                 final_video_path,
+                story_hash,
             )
 
         # Mark story as seen regardless of upload success (to avoid duplicate scripts)
