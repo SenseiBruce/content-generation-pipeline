@@ -28,7 +28,7 @@ dependencies = [
     "google-auth==2.35.0",
     "google-auth-oauthlib==1.2.1",
     "google-auth-httplib2==0.4.4",
-    "edge-tts==7.2.8",
+    "edge-tts==7.4.2",
 ]
 
 [dependency-groups]
