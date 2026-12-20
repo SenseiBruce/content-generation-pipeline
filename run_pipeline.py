@@ -116,8 +116,12 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         "scripts_rejected": 0,
         "videos_produced": 0,
         "videos_uploaded": 0,
+        "uploads_failed": 0,
         "status": "running",
     }
+    # Set when a stage stops the run on the time budget: _abort has already
+    # recorded the run as aborted, and the end of the run must not overwrite that.
+    aborted = False
 
     # ── STAGE 1: Fetch News ─────────────────────────────────────────────────
     log.info("Stage 1: Watchtower (RSS fetch)", extra=extra_fields("watchtower", run_id))
@@ -216,6 +220,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         # ── STAGE 5: Generate Images ────────────────────────────────────────
         if not _check_time_budget(f"imager [{project_name}]", run_id):
             _abort("Time exceeded during image generation", summary)
+            aborted = True
             break
 
         log.info("Stage 5: Imager", extra=extra_fields("imager", run_id))
@@ -227,6 +232,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         # ── STAGE 6: Generate Voice ─────────────────────────────────────────
         if not _check_time_budget(f"voicer [{project_name}]", run_id):
             _abort("Time exceeded during voice synthesis", summary)
+            aborted = True
             break
 
         log.info("Stage 6: Voicer", extra=extra_fields("voicer", run_id))
@@ -238,6 +244,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         # ── STAGE 7: Stitch Video ───────────────────────────────────────────
         if not _check_time_budget(f"stitcher [{project_name}]", run_id):
             _abort("Time exceeded during video stitching", summary)
+            aborted = True
             break
 
         log.info("Stage 7: Stitcher", extra=extra_fields("stitcher", run_id))
@@ -266,6 +273,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         # ── STAGE 8: Upload to YouTube ──────────────────────────────────────
         if not _check_time_budget(f"publisher [{project_name}]", run_id):
             _abort("Time exceeded before upload", summary)
+            aborted = True
             break
 
         log.info("Stage 8: Publisher", extra=extra_fields("publisher", run_id))
@@ -274,15 +282,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
             log.info("✅ Video live: https://youtu.be/%s", video_id)
             summary["videos_uploaded"] += 1
 
-            # --- NEW: Autonomous Feedback Loop ---
-            log.info(
-                "Stage 9: Analyst (Autonomous Feedback Loop)",
-                extra=extra_fields("analyst", run_id),
-            )
-            if pull_and_analyze():
-                log.info("Feedback loop complete: prioritizer now optimized for current winners.")
-
-            # --- NEW: Archive Scripture ---
+            # --- Archive the script ---
             archive_dir = PROJECT_ROOT / "data" / "archive"
             archive_dir.mkdir(parents=True, exist_ok=True)
             approved_file = PROJECT_ROOT / "data" / "approved" / f"approved_{story_hash}.json"
@@ -291,6 +291,7 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
                 approved_file.rename(archive_file)
                 log.info("Archived script to: %s", archive_file.name)
         else:
+            summary["uploads_failed"] += 1
             log.warning(
                 "Upload failed for '%s'. Video saved locally at: %s",
                 project_name,
@@ -300,10 +301,32 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         # Mark story as seen regardless of upload success (to avoid duplicate scripts)
         mark_seen(story_hash)
 
+    if aborted:
+        # Already recorded as aborted (and the alert sent); a second "success"
+        # record would hide the abort from the health check and STATUS.
+        return
+
+    # ── STAGE 9: Analyst feedback loop (once per run, after the uploads) ─────
+    if summary["videos_uploaded"] and _check_time_budget("analyst", run_id):
+        log.info(
+            "Stage 9: Analyst (Autonomous Feedback Loop)",
+            extra=extra_fields("analyst", run_id),
+        )
+        if pull_and_analyze():
+            log.info("Feedback loop complete: prioritizer now optimized for current winners.")
+
     # ── Final Summary ────────────────────────────────────────────────────────
     elapsed = time.monotonic() - PIPELINE_START
     summary["status"] = "success"
     summary["elapsed_seconds"] = round(elapsed, 1)
+    if summary["uploads_failed"] and not summary["videos_uploaded"]:
+        # Every video was made but none reached YouTube (an expired login, a
+        # quota or a channel problem): say so instead of reporting success.
+        reason = f"all {summary['uploads_failed']} upload(s) failed; videos kept in data/output"
+        summary["status"] = "failed"
+        summary["failure_reason"] = reason
+        log.error("Pipeline finished but %s", reason)
+        notify_failure(reason, summary)
 
     log.info(
         "Pipeline complete in %.0fs",

@@ -13,7 +13,9 @@ Final assembly:
   - Concatenate all scene clips
   - Export as MP4: H.264 video + AAC audio, optimized for Shorts
 
-Output: data/output/<story_hash>_final.mp4
+Output: data/output/<story_hash>_<name>_final.mp4, plus a matching
+``_final.srt`` with the narration timed to each scene, for YouTube captions or
+an editor.
 """
 
 import json
@@ -21,7 +23,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pipeline.logger import get_logger
 
@@ -38,6 +40,23 @@ CAPTION_SHADOW_COLOR = "black@0.8"
 CAPTION_SHADOW_X = 3
 CAPTION_SHADOW_Y = 3
 CAPTION_BG_COLOR = "black@0.45"
+CAPTION_MIN_FONT_SIZE = 36
+CAPTION_MAX_WIDTH = 1080 - 2 * 60  # keep the caption box inside the frame
+
+# Bold sans fonts tried in order; the first one found is used. Helvetica stays
+# first so captions made on a Mac look as before. ``CAPTION_FONT_FILE`` puts a
+# font of your own in front.
+CAPTION_FONT_CANDIDATES = [
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/Library/Fonts/Arial Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "DejaVuSans-Bold.ttf",
+    "Arial Bold.ttf",
+]
 
 # Final encode settings — optimized for YouTube Shorts
 VIDEO_CODEC = "libx264"
@@ -75,12 +94,31 @@ def _ffprobe_duration(audio_path: Path) -> float:
     return 3.0
 
 
+def _caption_font(size: int) -> Any:
+    """A scalable font at ``size`` px: never Pillow's tiny fixed-size bitmap font."""
+    from PIL import ImageFont
+
+    custom = os.getenv("CAPTION_FONT_FILE", "").strip()
+    for candidate in ([custom] if custom else []) + CAPTION_FONT_CANDIDATES:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except (OSError, IOError):
+            continue
+    log.warning("No caption font found (set CAPTION_FONT_FILE); using Pillow's built-in font.")
+    return ImageFont.load_default(size=size)
+
+
+def _line_width(draw: Any, line: str, font: Any) -> float:
+    left, _top, right, _bottom = draw.textbbox((0, 0), line, font=font)
+    return float(right - left)
+
+
 def _create_caption_image(text: str, out_path: Path):
     """Use Pillow to draw wrapped text onto a transparent 1080x1920 canvas."""
     try:
         import textwrap
 
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw
     except ImportError:
         log.error("Pillow not installed. Run: pip install Pillow")
         return False
@@ -89,26 +127,25 @@ def _create_caption_image(text: str, out_path: Path):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    font: Any
-    try:
-        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", CAPTION_FONT_SIZE)
-    except (OSError, IOError):
-        font = ImageFont.load_default()
-
+    # Wider fonts (DejaVu on Linux) can overflow the frame at full size: step
+    # down until the longest line fits.
+    size = CAPTION_FONT_SIZE
     lines = textwrap.wrap(text, width=28)
-    line_spacing = int(CAPTION_FONT_SIZE * 1.5)
+    font = _caption_font(size)
+    while size > CAPTION_MIN_FONT_SIZE and any(
+        _line_width(d, line, font) > CAPTION_MAX_WIDTH for line in lines
+    ):
+        size -= 4
+        font = _caption_font(size)
+
+    line_spacing = int(size * 1.5)
     total_height = len(lines) * line_spacing
 
     y = int(H * 0.83) - total_height // 2
 
     max_w = 0.0
     for line in lines:
-        try:
-            left, top, right, bottom = d.textbbox((0, 0), line, font=font)
-        except AttributeError:
-            w, h = d.textsize(line, font=font)  # type: ignore[attr-defined]
-            right, left = w, 0
-        max_w = max(max_w, right - left)
+        max_w = max(max_w, _line_width(d, line, font))
 
     padding = 30
     box_x0 = (W - max_w) // 2 - padding
@@ -122,12 +159,7 @@ def _create_caption_image(text: str, out_path: Path):
 
         current_y = y
         for line in lines:
-            try:
-                left, top, right, bottom = d.textbbox((0, 0), line, font=font)
-                w = right - left
-            except AttributeError:
-                w, h = d.textsize(line, font=font)  # type: ignore[attr-defined]
-
+            w = _line_width(d, line, font)
             x = (W - w) // 2
             # Drop shadow
             d.text((x + 3, current_y + 3), line, font=font, fill=(0, 0, 0, 255))
@@ -175,7 +207,7 @@ def _render_scene_clip(
     )
 
     fade_in = "fade=t=in:st=0:d=0.3:alpha=1"
-    fade_out = f"fade=t=out:st={duration-0.3:.2f}:d=0.3:alpha=1"
+    fade_out = f"fade=t=out:st={duration - 0.3:.2f}:d=0.3:alpha=1"
 
     filter_complex = (
         f"[0:v]{scale_filter},{zoom_filter}[bg];"
@@ -240,6 +272,46 @@ def _render_scene_clip(
     except (OSError, ValueError) as e:
         log.error("Scene render error: %s", e)
         return False
+
+
+def build_narration_srt(scenes: Sequence[dict], durations: Sequence[float]) -> str:
+    """
+    Subtitles for the finished video: each scene's ``voice_over`` spread over the
+    time its clip plays, a few words per caption.
+
+    Word times are estimated from word length (the voice step gives no word
+    timings), but every caption starts and ends inside its own scene, so they
+    never drift by more than a word or two.
+    """
+    from studio.captions import build_srt
+    from studio.models import WordTiming
+    from studio.voice import estimate_word_timings
+
+    words: List[WordTiming] = []
+    start = 0.0
+    for scene, duration in zip(scenes, durations):
+        text = " ".join(str(scene.get("voice_over") or "").split())
+        for w in estimate_word_timings(text, duration):
+            words.append(WordTiming(text=w.text, start=start + w.start, end=start + w.end))
+        start += duration
+    return build_srt(words, max_words=6) if words else ""
+
+
+def _write_narration_srt(
+    scenes: Sequence[dict], durations: Sequence[float], srt_path: Path
+) -> Optional[Path]:
+    """Write the SRT next to the video; a failure is logged and never stops the stitch."""
+    try:
+        srt = build_narration_srt(scenes, durations)
+        if not srt.strip():
+            log.info("No narration to caption; no SRT written.")
+            return None
+        srt_path.write_text(srt, encoding="utf-8")
+    except (OSError, ValueError, ImportError) as e:
+        log.warning("Could not write captions %s: %s", srt_path.name, e)
+        return None
+    log.info("Captions written: %s", srt_path.name)
+    return srt_path
 
 
 def _concatenate_clips(clip_paths: List[Path], output_path: Path) -> bool:
@@ -319,6 +391,7 @@ def stitch_video(
     working_dir.mkdir(parents=True, exist_ok=True)
 
     scene_clips: List[Path] = []
+    timed_scenes: List[Tuple[dict, float]] = []
 
     for scene in scenes:
         sid = scene.get("id")
@@ -342,6 +415,7 @@ def stitch_video(
             return None
 
         scene_clips.append(clip_path)
+        timed_scenes.append((scene, _ffprobe_duration(audio_path)))
 
     if not scene_clips:
         log.error("No clips rendered — cannot assemble final video.")
@@ -354,6 +428,12 @@ def stitch_video(
     success = _concatenate_clips(scene_clips, final_path)
     if not success:
         return None
+
+    _write_narration_srt(
+        [scene for scene, _ in timed_scenes],
+        [duration for _, duration in timed_scenes],
+        final_path.with_suffix(".srt"),
+    )
 
     log.info("Final video ready: %s (%.1f MB)", final_path, final_path.stat().st_size / 1_048_576)
     return final_path

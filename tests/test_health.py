@@ -115,3 +115,32 @@ def test_health_check_script_exit_code(tmp_path: Path):
     payload = json.loads(result.stdout)
     assert payload["ok"] is True
     assert payload["status"] == "success"
+
+
+def test_check_health_flags_a_run_whose_uploads_all_failed(tmp_path: Path):
+    now = datetime(2026, 8, 19, 21, 0, 0)
+    path = tmp_path / "pipeline_state.json"
+    path.write_text(
+        json.dumps(
+            {
+                "last_run": now.isoformat(),
+                "runs": [
+                    {
+                        "timestamp": now.isoformat(),
+                        "status": "failed",
+                        "failure_reason": "all 2 upload(s) failed; videos kept in data/output",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    code, reason = check_health(path, max_age_hours=8, now=now)
+    assert code == 1
+    assert reason.startswith("last run failed: all 2 upload(s) failed")
+
+
+def test_check_health_keeps_an_older_failed_run_without_a_reason_ok(tmp_path: Path):
+    now = datetime(2026, 8, 19, 21, 0, 0)
+    path = _write_state(tmp_path, now.isoformat(), "failed")
+    assert check_health(path, max_age_hours=8, now=now) == (0, "ok")

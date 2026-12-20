@@ -132,6 +132,7 @@
          │  Concat: ffmpeg concat demuxer                               │
          │  Export: 1080x1920 (Shorts ready), H.264 CRF23 + AAC         │
          │  Output → data/output/<hash>_<name>_final.mp4               │
+         │  Captions → data/output/<hash>_<name>_final.srt (narration) │
          └──────────────────────────────────────────────────────────────┘
 
          STAGE 8 — agents/publisher.py
@@ -179,7 +180,7 @@ content-generation-pipeline/
 │   ├── approved/          Judge-approved scripts
 │   ├── rejected/          Rejected scripts
 │   ├── media/             Images + audio WAV per story
-│   └── output/            Final MP4 Shorts
+│   └── output/            Final MP4 Shorts + narration captions (.srt)
 │
 ├── logs/                  Daily rotating log files
 ├── run_pipeline.py        Main orchestrator
