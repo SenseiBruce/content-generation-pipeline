@@ -245,6 +245,19 @@ python3 rerun_approved.py <story_hash_or_filename>
 python3 rerun_approved.py <story_hash_or_filename> --upload
 ```
 
+Upload a video that is already rendered (after `--dry-run`, or when a run's upload
+failed on an expired login or quota) as it is, without rendering it again.
+`--list` shows which approved scripts have a render waiting (`rendered`):
+
+```bash
+python3 rerun_approved.py <story_hash_or_filename> --upload-only
+```
+
+It sends the newest `data/output/<hash>_<name>_final.mp4` for that script (the
+OpenLens cut instead when `OPENLENS_ENABLED` is on) with its thumbnail if one was
+made, then moves the script to `data/archive` like a normal run does, so a
+script already in `data/archive` is never sent again.
+
 ---
 
 ## Tests
