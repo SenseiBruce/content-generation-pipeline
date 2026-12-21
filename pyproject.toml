@@ -27,14 +27,14 @@ dependencies = [
     "google-api-python-client==2.136.0",
     "google-auth==2.35.0",
     "google-auth-oauthlib==1.2.1",
-    "google-auth-httplib2==0.4.1",
-    "edge-tts==7.2.8",
+    "google-auth-httplib2==0.4.4",
+    "edge-tts==7.4.2",
 ]
 
 [dependency-groups]
 dev = [
     "pytest==8.3.3",
-    "pytest-cov==5.0.0",
+    "pytest-cov==7.1.0",
     "pytest-socket==0.7.0",
     "ruff==0.6.9",
     "pip-tools==7.6.1",
