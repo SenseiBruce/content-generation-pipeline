@@ -97,6 +97,12 @@ python3 run_channel.py psych --add-captions   # the same for uploads made before
 the same login and permission as uploading. Each track costs 400 of the
 YouTube API's 10,000 daily quota units (an upload costs 1,600).
 
+The finance channel (`run_pipeline.py`, `rerun_approved.py --upload`) does the
+same with the stitcher's `<hash>_<name>_final.srt`, or with OpenLens's own
+subtitles when the OpenLens cut is the video that went up. Set
+`UPLOAD_CAPTIONS=0` to leave its uploads on YouTube's automatic captions, for
+instance on a day the quota is tight.
+
 ### Results
 
 ```bash
