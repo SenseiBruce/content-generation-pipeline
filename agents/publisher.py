@@ -4,6 +4,9 @@ agents/publisher.py
 Uploads finished videos to YouTube via the Data API v3.
 Schedules at India high-traffic time slots:
   7:30 AM IST | 12:30 PM IST | 6:30 PM IST | 9:00 PM IST
+(change them with FINANCE_PUBLISH_SLOTS="08:00,13:00,20:30"; by default the first
+slot is tomorrow's, FINANCE_PUBLISH_LEAD_HOURS=2 lets a video publish two hours
+after its upload, while the news is fresh).
 
 Slot collision detection: checks existing scheduled videos before assigning.
 Takes the first free slot from tomorrow on; when the next LOOKAHEAD_DAYS are full
@@ -19,7 +22,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional, Sequence, Tuple
+from typing import Any, Mapping, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
@@ -129,7 +132,54 @@ def parse_slots(slots: Sequence[str]) -> list[Tuple[int, int]]:
             continue
         if 0 <= hour < 24 and 0 <= minute < 60:
             parsed.append((hour, minute))
-    return sorted(parsed)
+        else:
+            log.warning("Ignoring publish slot '%s' (no such time of day)", slot)
+    return sorted(set(parsed))
+
+
+FINANCE_SLOTS_ENV = "FINANCE_PUBLISH_SLOTS"
+FINANCE_LEAD_ENV = "FINANCE_PUBLISH_LEAD_HOURS"
+
+
+def finance_publish_slots(env: Optional[Mapping[str, str]] = None) -> list[Tuple[int, int]]:
+    """The finance channel's publish times (IST): ``FINANCE_PUBLISH_SLOTS``, else the defaults.
+
+    ``"08:00, 13:00,20:30"`` -> ``[(8, 0), (13, 0), (20, 30)]``. A value with no usable
+    time logs a warning and keeps the default slots, so a typo never stops uploads.
+    """
+    env = os.environ if env is None else env
+    raw = str(env.get(FINANCE_SLOTS_ENV, "") or "").strip()
+    if not raw:
+        return list(PREFERRED_SLOTS_IST)
+    slots = parse_slots([part.strip() for part in raw.split(",") if part.strip()])
+    if not slots:
+        log.warning("%s=%r has no HH:MM time; using the default slots.", FINANCE_SLOTS_ENV, raw)
+        return list(PREFERRED_SLOTS_IST)
+    return slots
+
+
+def finance_lead_hours(env: Optional[Mapping[str, str]] = None) -> Optional[float]:
+    """Hours between upload and the earliest publish time (``FINANCE_PUBLISH_LEAD_HOURS``).
+
+    None (unset or unusable) keeps the old rule: the first slot on tomorrow's date.
+    """
+    env = os.environ if env is None else env
+    raw = str(env.get(FINANCE_LEAD_ENV, "") or "").strip()
+    if not raw:
+        return None
+    try:
+        hours = float(raw)
+    except ValueError:
+        hours = -1.0
+    if not 0 <= hours <= MAX_QUEUE_DAYS * 24:  # NaN fails too
+        log.warning(
+            "%s=%r is not a number of hours from 0 to %d; publishing from tomorrow.",
+            FINANCE_LEAD_ENV,
+            raw,
+            MAX_QUEUE_DAYS * 24,
+        )
+        return None
+    return hours
 
 
 def _fetch_occupied_slots(youtube) -> set[datetime]:
@@ -172,10 +222,12 @@ def _find_next_slot(
     start_from: datetime,
     slots: Sequence[Tuple[int, int]] = PREFERRED_SLOTS_IST,
     tz: str = IST,
+    not_before: Optional[datetime] = None,
 ) -> str:
     """
     Find the next available publish slot after start_from.
-    Slots are wall-clock times in ``tz`` (India by default).
+    Slots are wall-clock times in ``tz`` (India by default). The search starts on
+    start_from's date; ``not_before`` also skips that day's slots before it.
     Returns ISO 8601 UTC string (e.g. 2026-03-01T02:00:00Z).
     """
     occupied = _fetch_occupied_slots(youtube)
@@ -194,6 +246,8 @@ def _find_next_slot(
             utc_slot = slot_to_utc(base, hour, minute, tz)
             # Must be at least 30 minutes in the future
             if utc_slot <= (datetime.now(timezone.utc) + timedelta(minutes=30)):
+                continue
+            if not_before is not None and utc_slot < not_before:
                 continue
             # Check collision (within same hour bucket)
             slot_rounded = utc_slot.replace(second=0, microsecond=0)
@@ -384,9 +438,16 @@ def upload_video(
         log.error("YouTube auth error: %s", e)
         return None
 
-    # Schedule 1 day ahead (earliest free slot)
-    start_from = datetime.now(timezone.utc) + timedelta(days=1)
-    publish_at = _find_next_slot(youtube, start_from)
+    # Earliest free slot from tomorrow on, or FINANCE_PUBLISH_LEAD_HOURS from now
+    lead = finance_lead_hours()
+    now = datetime.now(timezone.utc)
+    if lead is None:
+        start_from, not_before = now + timedelta(days=1), None
+    else:
+        start_from = not_before = now + timedelta(hours=lead)
+    publish_at = _find_next_slot(
+        youtube, start_from, finance_publish_slots(), IST, not_before=not_before
+    )
 
     ist_display = (
         datetime.fromisoformat(publish_at.replace("Z", "+00:00")) + timedelta(hours=5, minutes=30)

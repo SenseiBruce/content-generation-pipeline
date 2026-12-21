@@ -166,6 +166,8 @@ Edit `.env` and fill in:
 | `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys) |
 | `OPENROUTER_MODEL` | Keep as `openai/gpt-4o` (or change to `gpt-4o-mini` for lower cost) |
 | `RUNWARE_API_KEY` | [runware.ai](https://runware.ai) dashboard |
+| `FINANCE_PUBLISH_SLOTS` | Publish times in India time, comma separated (default `07:30,12:30,18:30,21:00`) |
+| `FINANCE_PUBLISH_LEAD_HOURS` | Hours from upload to the earliest publish slot, e.g. `2` so news goes out the same day (default: the first slot tomorrow) |
 | `VOICEBOX_API_URL` | Voicebox server URL (default `http://localhost:8000`) |
 | `VOICEBOX_PROFILE_ID` | Voice profile ID from the Voicebox UI |
 | `VOICEBOX_RETRIES` | Tries per scene when Voicebox is busy, loading or unreachable (default `3`; waits 5 s, then 10 s) |
