@@ -11,6 +11,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --estimate         # price it, make nothing
     python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
     python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
+    python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture, scene 3
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
@@ -35,7 +36,7 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import costs, director, script_check
+from studio import costs, director, redo, script_check
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.run import (
@@ -87,6 +88,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=int,
         metavar="N",
         help="render only the first N scenes into <folder>/sample; the full video reuses them",
+    )
+    p.add_argument(
+        "--redo",
+        metavar="SCENES",
+        help="with --from-plan: make these scenes again, e.g. 3 or 2,5; the rest is reused",
+    )
+    p.add_argument(
+        "--redo-part",
+        default="picture",
+        choices=sorted(redo.PARTS),
+        help="what --redo makes again: picture (and its clip, the default), motion, voice or all",
     )
     p.add_argument("--title", default="", help="video title (default: from the script)")
     p.add_argument(
@@ -142,6 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.sample is not None and args.sample < 1:
         print("error: --sample needs a number of scenes, 1 or more", file=sys.stderr)
+        return 2
+    if args.redo and not args.from_plan:
+        print("error: --redo needs --from-plan <folder>/plan.json", file=sys.stderr)
         return 2
     opts = Options(
         tts=args.tts,
@@ -233,14 +248,34 @@ def main(argv: list[str] | None = None) -> int:
         save_plan(full, folder)
         plan, out = sample_plan(full, args.sample), folder / "sample"
         opts.thumbnail = False
+    again = None
+    if args.redo:
+        try:
+            wanted = redo.parse_scenes(args.redo)
+            again = redo.set_aside(out / "timeline.json", assets, wanted, args.redo_part)
+        except redo.RedoError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     try:
         result = render(plan, out, opts, assets_dir=assets)
+        failed = [s for s in result.stand_ins if again and s["scene"] in again.moved]
+        if again and failed:
+            print(describe_stand_ins(failed, folder / "plan.json"))
+            print("Keeping the old take of those scenes.")
+            again.put_back({s["scene"] for s in failed})
+            result = render(plan, out, opts, assets_dir=assets)
+        if again and again.moved:
+            print(f"\nThe old take is kept in {again.old}")
+        again = None  # done; nothing left to put back
     except costs.BudgetExceeded as exc:
         print(f"Not rendered: {exc}", file=sys.stderr)
         return 3
     except MediaError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if again:  # the render didn't finish: leave the video as it was
+            again.put_back(list(again.moved))
     print(f"\nFinal video:     {result.final}")
     print(f"Without captions: {result.clean}")
     print(f"Timeline + SFX:  {result.timeline}")
