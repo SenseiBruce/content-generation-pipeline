@@ -26,6 +26,9 @@ at most next to images and motion.
 
 ## Before rendering
 
+`--sample 1` renders just the first scene, the cheapest way to see a real result
+(see [script-to-video.md](script-to-video.md), "Trying one scene first").
+
 ```bash
 python3 make_video.py my_script.txt --estimate              # price it, make nothing
 python3 make_video.py my_script.txt --max-cost 2            # refuse if estimated over $2

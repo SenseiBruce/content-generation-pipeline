@@ -147,9 +147,23 @@ def estimate_cost(plan: VideoPlan, opts: Options) -> Dict[str, Any]:
     }
 
 
-def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
+def sample_plan(plan: VideoPlan, scenes: int) -> VideoPlan:
+    """The first ``scenes`` scenes of a plan, for a cheap test render."""
+    if scenes < 1:
+        raise ValueError("a sample needs at least 1 scene")
+    return plan.model_copy(update={"scenes": plan.scenes[:scenes]}, deep=True)
+
+
+def render(
+    plan: VideoPlan, folder: Path, opts: Options, assets_dir: Optional[Path] = None
+) -> Result:
+    """Render ``plan`` into ``folder``.
+
+    ``assets_dir`` (default ``folder/assets``) is where voice, images and clips are
+    kept, so a sample can share what it paid for with the full video.
+    """
     started = time.monotonic()
-    assets = folder / "assets"
+    assets = assets_dir or folder / "assets"
     work = folder / "work"
     assets.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)

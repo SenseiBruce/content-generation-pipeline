@@ -10,6 +10,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py --from-plan data/videos/<slug>/plan.json
     python3 make_video.py my_script.txt --estimate         # price it, make nothing
     python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
+    python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
@@ -37,7 +38,15 @@ load_env(Path(__file__).parent / ".env")
 from studio import costs, director, script_check
 from studio.media import MediaError
 from studio.models import VideoPlan
-from studio.run import DEFAULT_OUT, Options, estimate_cost, plan_from_script, render, save_plan
+from studio.run import (
+    DEFAULT_OUT,
+    Options,
+    estimate_cost,
+    plan_from_script,
+    render,
+    sample_plan,
+    save_plan,
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -72,6 +81,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=float,
         default=None,
         help="USD limit; stop before rendering if the estimate is higher (env STUDIO_MAX_COST)",
+    )
+    p.add_argument(
+        "--sample",
+        type=int,
+        metavar="N",
+        help="render only the first N scenes into <folder>/sample; the full video reuses them",
     )
     p.add_argument("--title", default="", help="video title (default: from the script)")
     p.add_argument(
@@ -125,6 +140,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.sample is not None and args.sample < 1:
+        print("error: --sample needs a number of scenes, 1 or more", file=sys.stderr)
+        return 2
     opts = Options(
         tts=args.tts,
         voice=args.voice,
@@ -209,8 +227,14 @@ def main(argv: list[str] | None = None) -> int:
         print(script_check.format_review(plan))
         return 0
 
+    out, assets, full = folder, folder / "assets", plan
+    if args.sample:
+        # The whole plan is saved first, so the full render uses these same prompts.
+        save_plan(full, folder)
+        plan, out = sample_plan(full, args.sample), folder / "sample"
+        opts.thumbnail = False
     try:
-        result = render(plan, folder, opts)
+        result = render(plan, out, opts, assets_dir=assets)
     except costs.BudgetExceeded as exc:
         print(f"Not rendered: {exc}", file=sys.stderr)
         return 3
@@ -232,7 +256,13 @@ def main(argv: list[str] | None = None) -> int:
     if result.cost:
         print(costs.format_line(result.cost))
     if result.stand_ins:
-        print(describe_stand_ins(result.stand_ins, result.folder / "plan.json"))
+        # A sample's plan holds only its own scenes; the full plan retries them just as well.
+        print(describe_stand_ins(result.stand_ins, folder / "plan.json"))
+    if args.sample:
+        whole = estimate_cost(full, opts)["full_render"]
+        print(f"\nThis was a sample: {len(plan.scenes)} of {len(full.scenes)} scenes.")
+        print(f"Full video, reusing them: python3 make_video.py --from-plan {folder / 'plan.json'}")
+        print(f"Estimated ${whole:.2f} from scratch, less what the sample already paid for.")
     return 0
 
 
