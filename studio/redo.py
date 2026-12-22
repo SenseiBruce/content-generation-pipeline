@@ -55,16 +55,31 @@ class Redo:
             self.old.rmdir()
 
 
-def set_aside(timeline: Path, assets: Path, scenes: Iterable[int], part: str) -> Redo:
-    """Move the files the last render used for these scenes out of the cache."""
-    if not timeline.exists():
-        raise RedoError(f"nothing to redo: {timeline.parent} has no finished render yet")
-    rows = {s["id"]: s for s in json.loads(timeline.read_text(encoding="utf-8"))["scenes"]}
+def _files_in_use(folder: Path) -> Dict[int, Dict[str, str]]:
+    """Each scene's current files, from the last render and the last storyboard.
+
+    Both count: a clip made from a picture has to go when that picture is redone,
+    even if the redo comes from the storyboard. The newer record wins.
+    """
+    records = [folder / "timeline.json", folder / "storyboard.json"]
+    found = sorted((r for r in records if r.exists()), key=lambda r: r.stat().st_mtime_ns)
+    if not found:
+        raise RedoError(f"nothing to redo: {folder} has no finished render or storyboard yet")
+    rows: Dict[int, Dict[str, str]] = {}
+    for record in found:
+        for scene in json.loads(record.read_text(encoding="utf-8"))["scenes"]:
+            rows.setdefault(scene["id"], {}).update(scene.get("assets") or {})
+    return rows
+
+
+def set_aside(folder: Path, assets: Path, scenes: Iterable[int], part: str) -> Redo:
+    """Move the files now used for these scenes out of the cache."""
+    rows = _files_in_use(folder)
     names: Dict[int, List[str]] = {}
     for scene in scenes:
         if scene not in rows:
             raise RedoError(f"no scene {scene}; this video has scenes {sorted(rows)}")
-        used = rows[scene].get("assets")
+        used = rows[scene]
         if not used:
             raise RedoError(
                 "this video was rendered before --redo existed. Render it once more with "
@@ -76,6 +91,8 @@ def set_aside(timeline: Path, assets: Path, scenes: Iterable[int], part: str) ->
         names[scene] = [n for n in found if (assets / n).exists()]
         if part == "motion" and not used.get("motion"):
             raise RedoError(f"scene {scene} has no AI motion clip; its move is made locally")
+        if part == "voice" and not used.get("voice"):
+            raise RedoError(f"scene {scene} has no voice yet; render the video first")
 
     root = assets / "old"
     root.mkdir(parents=True, exist_ok=True)
