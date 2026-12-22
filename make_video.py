@@ -231,7 +231,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     if result.cost:
         print(costs.format_line(result.cost))
+    if result.stand_ins:
+        print(describe_stand_ins(result.stand_ins))
     return 0
+
+
+def describe_stand_ins(stand_ins: list[dict]) -> str:
+    lines = [f"\nNOTE: {len(stand_ins)} item(s) came from a fallback, not the provider you chose:"]
+    for s in stand_ins:
+        lines.append(
+            f"  scene {s['scene']} {s['stage']}: {s['used']} instead of {s['wanted']}"
+            f" ({s['reason']})"
+        )
+    lines.append("Run the same command again to retry just these; finished scenes are reused.")
+    return "\n".join(lines)
 
 
 def describe_estimate(est: dict, scenes: int) -> str:

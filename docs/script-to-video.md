@@ -99,6 +99,18 @@ the stills and the motion. Kling clips are requested at the scene's length
 (3–15s on Kling 3.0) with Kling's own audio off, because the voice comes from
 ElevenLabs and SFX are added by hand.
 
+When something goes wrong at Kling:
+
+* **Too many tasks at once** (each plan has a limit): new scenes wait for a free
+  slot, up to `KLING_BUSY_WAIT` seconds (600).
+* **The connection drops, the render is stopped, or a task takes too long:** the
+  task id is kept next to the scene's file (`assets/*.task`), and running the
+  same command again collects the result instead of paying for a new one.
+* **No credit, a bad key or a refused prompt:** the scene falls back at once to
+  a free picture or Ken Burns move. The end of the run lists every scene that
+  got a stand-in and why (also `stand_ins` in `timeline.json`); running the same
+  command again retries only those.
+
 ### Running it
 
 ```bash
