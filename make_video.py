@@ -30,9 +30,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from dotenv import load_dotenv
+from pipeline.env import load_env
 
-load_dotenv(Path(__file__).parent / ".env")
+load_env(Path(__file__).parent / ".env")
 
 from studio import costs, director, script_check
 from studio.media import MediaError

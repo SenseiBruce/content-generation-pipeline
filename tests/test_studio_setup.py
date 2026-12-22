@@ -5,7 +5,9 @@ import stat
 from pathlib import Path
 
 import pytest
+from dotenv import load_dotenv
 
+from pipeline.env import load_env
 from studio import doctor, media, run
 from studio.models import Scene, VideoPlan
 
@@ -106,3 +108,17 @@ def test_report_names_the_free_stand_ins(monkeypatch):
     assert report.endswith("free stand-ins for: voice, images, motion.")
     chosen = doctor.report(doctor.run_checks("edge", "pollinations", "kenburns"))
     assert chosen.endswith("Ready to make videos.")
+
+
+def test_template_values_count_as_not_set(monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("RUNWARE_API_KEY=your_runware_api_key_here\nFAL_KEY=real\n")
+    # Set through monkeypatch first so both are restored afterwards.
+    for key in ("RUNWARE_API_KEY", "FAL_KEY"):
+        monkeypatch.setenv(key, "x")
+        monkeypatch.delenv(key)
+    load_env(env)
+    load_dotenv(env)  # the agents load .env again on import
+    assert doctor.visuals.pick_image_provider("auto") == "fal"
+    monkeypatch.setenv("FAL_KEY", "")
+    assert doctor.visuals.pick_image_provider("auto") == "pollinations"
