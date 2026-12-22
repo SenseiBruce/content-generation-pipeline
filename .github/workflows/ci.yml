@@ -99,4 +99,6 @@ jobs:
       - name: Audit locked dependencies
         # pip-audit exits non-zero on known CVEs by default (no continue-on-error).
         # --strict additionally fails if dependency collection itself fails.
-        run: pip-audit -r requirements.lock --strict
+        # GHSA-rr9w-vmjp-9cg9: Pillow ImageMath crash, no fixed release yet (Dec 2026).
+        # Nothing here uses ImageMath. Drop the ignore once Pillow ships a fix.
+        run: pip-audit -r requirements.lock --strict --ignore-vuln GHSA-rr9w-vmjp-9cg9
