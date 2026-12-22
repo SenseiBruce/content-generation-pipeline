@@ -110,19 +110,38 @@ def _ist(at: datetime) -> tuple[int, int]:
 SCRIPT = {"title": "RBI holds the repo rate", "project_name": "rbi"}
 
 
-def test_upload_uses_custom_slots(tmp_path, youtube, monkeypatch):
+# Uploads at 8:30 AM and 8:06 PM IST (CI's scheduled run failed at the second
+# when these tests read the real clock): both publish from the next IST day.
+UPLOAD_TIMES = [
+    datetime(2026, 12, 21, 3, 0, tzinfo=timezone.utc),
+    datetime(2026, 12, 21, 14, 36, tzinfo=timezone.utc),
+]
+
+
+def _freeze(monkeypatch, now: datetime) -> None:
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now if tz is None else now.astimezone(tz)
+
+    monkeypatch.setattr(publisher, "datetime", _Clock)
+
+
+@pytest.mark.parametrize("now", UPLOAD_TIMES)
+def test_upload_uses_custom_slots(tmp_path, youtube, monkeypatch, now):
+    _freeze(monkeypatch, now)
     monkeypatch.setenv("FINANCE_PUBLISH_SLOTS", "09:45,17:15")
     assert publisher.upload_video(tmp_path / "v.mp4", SCRIPT) == "fin123"
-    at = _publish_at(youtube)
-    assert _ist(at) in [(9, 45), (17, 15)]
-    assert at > datetime.now(timezone.utc) + timedelta(hours=12)  # still from tomorrow
+    # 09:45 IST on Dec 22, the next day's first custom slot
+    assert _publish_at(youtube) == datetime(2026, 12, 22, 4, 15, tzinfo=timezone.utc)
 
 
-def test_upload_default_is_unchanged(tmp_path, youtube):
+@pytest.mark.parametrize("now", UPLOAD_TIMES)
+def test_upload_default_is_unchanged(tmp_path, youtube, monkeypatch, now):
+    _freeze(monkeypatch, now)
     assert publisher.upload_video(tmp_path / "v.mp4", SCRIPT) == "fin123"
-    at = _publish_at(youtube)
-    assert _ist(at) in publisher.PREFERRED_SLOTS_IST
-    assert at > datetime.now(timezone.utc) + timedelta(hours=12)
+    # 07:30 IST on Dec 22, the next day's first default slot
+    assert _publish_at(youtube) == datetime(2026, 12, 22, 2, 0, tzinfo=timezone.utc)
 
 
 def test_upload_with_short_lead_can_publish_today(tmp_path, youtube, monkeypatch):
