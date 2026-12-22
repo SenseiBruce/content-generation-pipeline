@@ -162,7 +162,8 @@ function paint({ job, videos }) {
 async function refresh() { paint(await call("state")); }
 async function loop() {
   try { await refresh(); if ($("error").dataset.lost) { $("error").textContent = ""; delete $("error").dataset.lost; } }
-  catch (e) { $("error").textContent = "The studio is closed. Start it again in the terminal, then reload."; $("error").dataset.lost = "1"; }
+  catch (e) { $("error").textContent = e instanceof TypeError
+    ? "The studio is closed. Start it again in the terminal, then reload." : e.message; $("error").dataset.lost = "1"; }
   setTimeout(loop, 1500);
 }
 $("new").onsubmit = async e => {

@@ -65,6 +65,23 @@ def test_page_and_state(site):
     assert video["final"] is None
 
 
+def test_a_video_made_without_a_storyboard_shows_its_pictures(site):
+    ask, _, folder = site
+    (folder / "storyboard.json").rename(folder / "timeline.json")
+    video = json.loads(ask("GET", "/api/state")[2])["videos"][0]
+    assert video["drawn"] and video["scenes"][0]["image"]
+    (folder / "timeline.json").unlink()
+    video = json.loads(ask("GET", "/api/state")[2])["videos"][0]
+    assert not video["drawn"] and video["scenes"][0]["image"] is None
+
+
+def test_a_wrong_setting_is_said_on_the_page(site, monkeypatch):
+    ask, _, _ = site
+    monkeypatch.setenv("STUDIO_IMAGES", "nope")
+    status, _, body = ask("GET", "/api/state")
+    assert status == 500 and "nope" in json.loads(body)["error"]
+
+
 def test_only_its_own_page_may_ask(site):
     ask, started, _ = site
     assert ask("GET", "/", host="evil.example:8765")[0] == 403

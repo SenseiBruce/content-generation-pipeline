@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional
 from urllib.parse import quote, unquote, urlsplit
 
-from studio import run
+from studio import redo, run
 from studio.models import VideoPlan, slugify
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -124,12 +124,16 @@ class Studio:
             plan = VideoPlan.model_validate_json((folder / "plan.json").read_text("utf-8"))
         except (OSError, ValueError):
             return None
+        try:
+            used = redo.files_in_use(folder)
+        except (OSError, ValueError):
+            used = {}  # nothing made yet
         pictures = {
-            s["id"]: (s.get("assets") or {}).get("image")
-            for s in _read(folder / "storyboard.json").get("scenes", [])
+            s.id: self.url(folder / "assets" / (used.get(s.id, {}).get("image") or "-"))
+            for s in plan.scenes
         }
         estimate = run.estimate_cost(plan, run.Options())
-        drawn = len(pictures) >= len(plan.scenes)
+        drawn = all(pictures.values())
         images = estimate["by_stage"].get("images", 0.0)
         return {
             "slug": folder.name,
@@ -145,7 +149,7 @@ class Studio:
                     "id": s.id,
                     "narration": s.narration,
                     "visual_prompt": s.visual_prompt,
-                    "image": self.url(folder / "assets" / str(pictures.get(s.id) or "-")),
+                    "image": pictures[s.id],
                 }
                 for s in plan.scenes
             ],
@@ -225,14 +229,6 @@ class Studio:
         run.save_plan(plan, folder)
 
 
-def _read(path: Path) -> Dict[str, Any]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def _whole(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise Problem("There is no such scene.", 404)
@@ -256,6 +252,9 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
             except Problem as exc:
                 self.close_connection = True  # the body may not have been read
                 self.send_json({"error": str(exc)}, exc.status)
+            except ValueError as exc:  # a wrong setting in .env, such as an unknown provider
+                self.close_connection = True
+                self.send_json({"error": str(exc)}, 500)
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True
 
