@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import List
 
 from pipeline import http_client
-from studio import kling, visuals, voice
+from studio import kling, media, visuals, voice
 
 
 @dataclass
@@ -21,6 +21,15 @@ class Check:
     provider: str
     ok: bool
     detail: str
+    stand_in: bool = False  # works, but a free fallback was picked because a key is missing
+
+
+def _ffmpeg() -> Check:
+    if not (shutil.which(media.ffmpeg_bin()) and shutil.which(media.ffprobe_bin())):
+        return Check("assembly", "ffmpeg", False, "not found; on a Mac: brew install ffmpeg-full")
+    if not media.can_burn_captions():
+        return Check("assembly", "ffmpeg", False, media.NO_CAPTIONS_HELP)
+    return Check("assembly", "ffmpeg", True, f"found, burns captions ({media.ffmpeg_bin()})")
 
 
 def _elevenlabs() -> Check:
@@ -32,7 +41,10 @@ def _elevenlabs() -> Check:
             "https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": key}, timeout=30
         )
         if resp.status_code in (401, 403):
-            return Check("voice", "elevenlabs", False, "key rejected by ElevenLabs")
+            detail = "key rejected by ElevenLabs"
+            if "missing_permissions" in resp.text:
+                detail = "key lacks a permission: allow Text to Speech and Voices (read) on it"
+            return Check("voice", "elevenlabs", False, detail)
         resp.raise_for_status()
         voices = resp.json().get("voices", [])
     except Exception as exc:  # noqa: BLE001
@@ -73,6 +85,18 @@ def _kling() -> Check:
         return Check(
             "visuals", "kling", False, f"key rejected by Kling ({resp.status_code}, code {code})"
         )
+    if code in (1100, 1101, 1102):
+        return Check(
+            "visuals",
+            "kling",
+            False,
+            f"key works, but the account has no usable credit (code {code})",
+        )
+    # The made-up task id may come back as "no such task"; that still proves the key.
+    if code not in (0, 1200, 1201, 1203):
+        return Check(
+            "visuals", "kling", False, f"unexpected Kling reply ({resp.status_code}, code {code})"
+        )
     image_model = os.getenv("KLING_IMAGE_MODEL", kling.DEFAULT_IMAGE_MODEL)
     video_model = os.getenv("KLING_VIDEO_MODEL", kling.DEFAULT_VIDEO_MODEL)
     return Check(
@@ -103,22 +127,28 @@ def _openrouter() -> Check:
 
 def run_checks(tts: str = "auto", images: str = "auto", animate: str = "auto") -> List[Check]:
     checks: List[Check] = []
-    ffmpeg = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
-    checks.append(Check("assembly", "ffmpeg", ffmpeg, "found" if ffmpeg else "install FFmpeg"))
+    checks.append(_ffmpeg())
     checks.append(_openrouter())
 
     tts_name = voice.pick_provider(tts)
     if tts_name == "elevenlabs":
         checks.append(_elevenlabs())
     else:
-        checks.append(Check("voice", tts_name, True, "no key check for this provider"))
+        free = tts == "auto"
+        detail = "free voice; set ELEVENLABS_API_KEY to use ElevenLabs" if free else "selected"
+        checks.append(Check("voice", tts_name, True, detail, stand_in=free))
 
     img = visuals.pick_image_provider(images)
     motion = visuals.pick_animator(animate)
     if "kling" in (img, motion):
         checks.append(_kling())
-    checks.append(Check("images", img, True, "selected"))
-    checks.append(Check("motion", motion, True, "selected"))
+    for stage, name, asked, free_name in (
+        ("images", img, images, "pollinations"),
+        ("motion", motion, animate, "kenburns"),
+    ):
+        free = asked == "auto" and name == free_name
+        detail = "free stand-in; set KLING_API_KEY to use Kling" if free else "selected"
+        checks.append(Check(stage, name, True, detail, stand_in=free))
     return checks
 
 
@@ -128,7 +158,11 @@ def report(checks: List[Check]) -> str:
     ]
     ready = all(c.ok for c in checks)
     lines.append("")
-    lines.append(
-        "Ready to make videos." if ready else "Fix the lines marked FIX, then run --check again."
-    )
+    free = ", ".join(c.stage for c in checks if c.stand_in)
+    if not ready:
+        lines.append("Fix the lines marked FIX, then run --check again.")
+    elif free:
+        lines.append(f"Ready to make videos, but with free stand-ins for: {free}.")
+    else:
+        lines.append("Ready to make videos.")
     return "\n".join(lines)

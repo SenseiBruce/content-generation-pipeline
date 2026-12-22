@@ -28,9 +28,9 @@ from typing import List
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from dotenv import load_dotenv
+from pipeline.env import load_env
 
-load_dotenv(Path(__file__).parent / ".env")
+load_env(Path(__file__).parent / ".env")
 
 from channels import CHANNELS, get_channel, script_bank
 from channels.base import Channel
