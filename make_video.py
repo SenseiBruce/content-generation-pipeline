@@ -8,6 +8,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --plan-only        # review plan.json first
     python3 make_video.py my_script.txt --review           # length and pacing check, free
     python3 make_video.py --from-plan data/videos/<slug>/plan.json
+    python3 make_video.py my_script.txt --fresh            # new prompts for a script made before
     python3 make_video.py my_script.txt --estimate         # price it, make nothing
     python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
     python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
@@ -36,13 +37,16 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import costs, director, redo, script_check
+from studio import costs, redo, script_check
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.run import (
     DEFAULT_OUT,
     Options,
+    PlanError,
     estimate_cost,
+    fill_prompts,
+    plan_for_script,
     plan_from_script,
     render,
     sample_plan,
@@ -99,6 +103,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="picture",
         choices=sorted(redo.PARTS),
         help="what --redo makes again: picture (and its clip, the default), motion, voice or all",
+    )
+    p.add_argument(
+        "--fresh",
+        action="store_true",
+        help="write a new plan even if this script already has one (new prompts, new pictures)",
     )
     p.add_argument("--title", default="", help="video title (default: from the script)")
     p.add_argument(
@@ -200,8 +209,6 @@ def main(argv: list[str] | None = None) -> int:
             plan, split = script_check.split_long_scenes(plan)
             if split:
                 print(f"Split {split} long scene(s); now {len(plan.scenes)} scenes")
-        if not args.review and any(not s.visual_prompt or not s.motion_prompt for s in plan.scenes):
-            plan = director.direct(plan, use_llm=opts.use_llm)
         folder = args.from_plan.resolve().parent
     else:
         if not args.script:
@@ -212,20 +219,43 @@ def main(argv: list[str] | None = None) -> int:
             if args.script == "-"
             else Path(args.script).read_text(encoding="utf-8")
         )
-        # A review only reads the narration and title, so it never asks the
-        # LLM art director (which can be a paid call).
-        plan = plan_from_script(
-            text,
-            title=args.title,
-            aspect_ratio=args.aspect,
-            use_llm=opts.use_llm and not args.review,
-            split_long=args.split_long,
-        )
+        if args.review:
+            # Only reads the narration and title, so it never asks the LLM art
+            # director (which can be a paid call).
+            plan = plan_from_script(
+                text,
+                title=args.title,
+                aspect_ratio=args.aspect,
+                use_llm=False,
+                split_long=args.split_long,
+            )
+        else:
+            try:
+                plan, reused = plan_for_script(
+                    text,
+                    args.out,
+                    title=args.title,
+                    aspect_ratio=args.aspect,
+                    use_llm=opts.use_llm,
+                    split_long=args.split_long,
+                    fresh=args.fresh,
+                )
+            except PlanError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            if reused:
+                print(
+                    f"Same script as before: using the saved plan in {args.out / plan.slug} "
+                    "(finished scenes are free; --fresh writes new prompts)"
+                )
         folder = args.out / plan.slug
 
     if args.review:
         print(script_check.format_review(plan))
         return 0
+
+    # Prompts emptied in plan.json are written again; the others are kept.
+    plan = fill_prompts(plan, use_llm=opts.use_llm)
 
     if args.plan_only:
         path = save_plan(plan, folder)
@@ -308,8 +338,6 @@ def describe_stand_ins(stand_ins: list[dict], plan: Path) -> str:
             f"  scene {s['scene']} {s['stage']}: {s['used']} instead of {s['wanted']}"
             f" ({s['reason']})"
         )
-    # From the plan, not the script: the art director words its prompts anew each time,
-    # which would make (and bill) every scene again.
     lines.append(f"Retry just these: python3 make_video.py --from-plan {plan}")
     return "\n".join(lines)
 

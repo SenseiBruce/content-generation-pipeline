@@ -16,6 +16,7 @@ from-scratch estimate is over the limit stops before any paid call.
 from __future__ import annotations
 
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -34,7 +35,7 @@ from studio import (
     visuals,
     voice,
 )
-from studio.media import NO_CAPTIONS_HELP, MediaError, can_burn_captions
+from studio.media import NO_CAPTIONS_HELP, MediaError, can_burn_captions, short_hash
 from studio.models import SceneAudio, SceneTiming, VideoPlan
 from studio.parser import parse_script
 
@@ -42,6 +43,10 @@ log = get_logger("studio")
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / "data" / "videos"
+
+
+class PlanError(ValueError):
+    """The saved plan.json is broken."""
 
 
 @dataclass
@@ -91,6 +96,51 @@ def plan_from_script(
         if n:
             log.info("Split %d long scene(s); now %d scenes", n, len(plan.scenes))
     return director.direct(plan, use_llm=use_llm, log=log)
+
+
+def plan_for_script(
+    script_text: str,
+    out_root: Path,
+    title: str = "",
+    aspect_ratio: str = "9:16",
+    use_llm: bool = True,
+    split_long: bool = False,
+    fresh: bool = False,
+) -> Tuple[VideoPlan, bool]:
+    """The plan for a script, and whether it is the one an earlier run saved.
+
+    The art director words its prompts anew on every call, and a changed prompt
+    means a new, paid picture. So the same script with the same options gets its
+    saved plan back, edits included, unless ``fresh`` is set.
+    """
+    directed = use_llm and bool(os.getenv("OPENROUTER_API_KEY"))
+    key = short_hash(script_text.strip(), title, aspect_ratio, directed, split_long)
+    parsed = parse_script(script_text, title=title, aspect_ratio=aspect_ratio)
+    saved = out_root / parsed.slug / "plan.json"
+    if not fresh and saved.exists():
+        try:
+            old = VideoPlan.model_validate_json(saved.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise PlanError(
+                f"{saved} can't be read ({str(exc).splitlines()[0]}). "
+                "Fix it, or use --fresh to write a new plan"
+            ) from exc
+        if old.script_key == key:
+            return old, True
+    plan = plan_from_script(script_text, title, aspect_ratio, use_llm, split_long)
+    return plan.model_copy(update={"script_key": key}), False
+
+
+def fill_prompts(plan: VideoPlan, use_llm: bool = True) -> VideoPlan:
+    """Write the prompts a plan is missing. Prompts it already has stay word for word,
+    because changing one would throw away (and bill again) a finished picture."""
+    if all(s.visual_prompt and s.motion_prompt for s in plan.scenes):
+        return plan
+    filled = director.direct(plan, use_llm=use_llm, log=log)
+    for had, now in zip(plan.scenes, filled.scenes):
+        now.visual_prompt = had.visual_prompt or now.visual_prompt
+        now.motion_prompt = had.motion_prompt or now.motion_prompt
+    return filled
 
 
 def save_plan(plan: VideoPlan, folder: Path) -> Path:

@@ -55,6 +55,8 @@ class VideoPlan(BaseModel):
     style: str = ""
     aspect_ratio: AspectRatio = "9:16"
     scenes: List[Scene] = Field(min_length=1)
+    # Which script and options this plan was made from; lets a second run reuse it.
+    script_key: str = ""
 
     @property
     def slug(self) -> str:

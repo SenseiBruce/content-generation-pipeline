@@ -112,9 +112,14 @@ When something goes wrong at Kling:
   got a stand-in and why (also `stand_ins` in `timeline.json`); `--from-plan`
   retries only those.
 
-Use `--from-plan` for the second run, not the script: the art director words its
-prompts a little differently each time, so starting from the script makes every
-scene again.
+### Running the same script twice
+
+The second run uses the plan the first one saved, with any edits you made to it,
+so finished scenes are free. (The art director words its prompts a little
+differently each time; a new plan would mean paying for every picture again.)
+`--fresh` writes a new plan on purpose. Changing the script, title, `--aspect`
+or `--split-long`, or adding an `OPENROUTER_API_KEY`, also makes a new one.
+Empty a scene's `visual_prompt` in `plan.json` to have just that one rewritten.
 
 ### Trying one scene first
 

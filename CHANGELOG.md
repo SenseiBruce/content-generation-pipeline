@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Running `make_video.py` twice on the same script now reuses the plan the first run saved, edits included, so finished scenes are not made and paid for again. It used to write new prompts, and so new pictures, on every run, and `--plan-only` overwrote an edited plan. `--fresh` writes a new plan on purpose. When a plan has gaps, only the missing prompts are written.
 - `make_video.py --from-plan <plan.json> --redo 3` gives chosen scenes a new picture and clip (`--redo-part motion`, `voice` or `all` for other parts) and reuses every other scene. The old take is kept in `assets/old/`, and goes back by itself if the provider fails.
 - `make_video.py --sample N` renders only the first N scenes into `<folder>/sample/`, a cheap way to hear the voice and see the look before paying for a whole video. The full plan is saved too, and the full render reuses the sample's voice, pictures and clips.
 - Sturdier Kling renders: when the account's limit of tasks at once is hit, scenes wait for a free slot (`KLING_BUSY_WAIT`) instead of dropping to a still picture; a dropped connection, a stopped render or a slow task no longer means paying twice, because rendering again with `--from-plan` collects the task already started; no credit, a bad key or a refused prompt fails at once. Every render now lists the scenes that got a fallback and why, also as `stand_ins` in `timeline.json`.
