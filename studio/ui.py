@@ -132,7 +132,7 @@ class Studio:
             s.id: self.url(folder / "assets" / (used.get(s.id, {}).get("image") or "-"))
             for s in plan.scenes
         }
-        estimate = run.estimate_cost(plan, run.Options())
+        estimate = run.estimate_cost(plan, _options())
         drawn = all(pictures.values())
         images = estimate["by_stage"].get("images", 0.0)
         return {
@@ -227,6 +227,15 @@ class Studio:
             raise Problem("There is no such scene.", 404)
         match[0].visual_prompt = prompt
         run.save_plan(plan, folder)
+
+
+def _options() -> run.Options:
+    """The providers the commands pick from ``.env``, so the prices shown match."""
+    return run.Options(
+        tts=os.getenv("STUDIO_TTS", "auto"),
+        images=os.getenv("STUDIO_IMAGES", "auto"),
+        animate=os.getenv("STUDIO_ANIMATE", "auto"),
+    )
 
 
 def _whole(value: Any) -> int:
