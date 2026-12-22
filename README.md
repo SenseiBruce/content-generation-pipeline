@@ -118,7 +118,8 @@ content-generation-pipeline/
 
 ```bash
 # FFmpeg (required for video stitching)
-brew install ffmpeg   # macOS
+brew install ffmpeg        # macOS
+brew install ffmpeg-full   # macOS, for make_video.py captions (plain ffmpeg has no libass)
 # sudo apt-get install -y ffmpeg   # Debian/Ubuntu
 
 # Python 3.11+

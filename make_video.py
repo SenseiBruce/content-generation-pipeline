@@ -35,6 +35,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env")
 
 from studio import costs, director, script_check
+from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.run import DEFAULT_OUT, Options, estimate_cost, plan_from_script, render, save_plan
 
@@ -213,6 +214,9 @@ def main(argv: list[str] | None = None) -> int:
     except costs.BudgetExceeded as exc:
         print(f"Not rendered: {exc}", file=sys.stderr)
         return 3
+    except MediaError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(f"\nFinal video:     {result.final}")
     print(f"Without captions: {result.clean}")
     print(f"Timeline + SFX:  {result.timeline}")

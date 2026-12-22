@@ -34,6 +34,7 @@ from studio import (
     visuals,
     voice,
 )
+from studio.media import NO_CAPTIONS_HELP, MediaError, can_burn_captions
 from studio.models import SceneAudio, SceneTiming, VideoPlan
 from studio.parser import parse_script
 
@@ -140,6 +141,9 @@ def estimate_cost(plan: VideoPlan, opts: Options) -> Dict[str, Any]:
 
 def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     started = time.monotonic()
+    # Captions are burned in last; find out now, not after paying for every scene.
+    if opts.captions and not can_burn_captions():
+        raise MediaError(NO_CAPTIONS_HELP)
     assets = folder / "assets"
     work = folder / "work"
     assets.mkdir(parents=True, exist_ok=True)

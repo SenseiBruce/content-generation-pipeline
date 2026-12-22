@@ -84,6 +84,10 @@ prompts and SFX; the new scenes get their own pictures from the art director.
 
 ### Setup for ElevenLabs + Kling
 
+0. On a Mac, `brew install ffmpeg-full`. Homebrew's plain `ffmpeg` is built
+   without libass, so it can't burn captions. `ffmpeg-full` is found by itself;
+   `FFMPEG_BIN` points at any other build. A render without it stops before any
+   paid call (`--no-captions` skips the need).
 1. `cp .env.template .env`, then fill in `ELEVENLABS_API_KEY`, `KLING_API_KEY`
    (or `KLING_ACCESS_KEY` + `KLING_SECRET_KEY`) and `OPENROUTER_API_KEY`.
 2. `python3 make_video.py --check`. It makes one free call per service, lists
