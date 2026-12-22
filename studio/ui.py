@@ -1,0 +1,371 @@
+"""The studio in a browser: paste a script, look at the pictures, make the video.
+
+    python3 make_video.py --ui
+
+A small local server (standard library only) around the same commands as the
+terminal. Each button runs ``make_video.py`` as its own process, one at a time,
+so everything it does can also be done, or picked up again, from the terminal.
+
+It listens on this computer only, and because its buttons spend money it answers
+only its own page: requests need the page's token and a local ``Host``.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import threading
+import webbrowser
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Deque, Dict, List, Optional
+from urllib.parse import quote, unquote, urlsplit
+
+from studio import run
+from studio.models import VideoPlan, slugify
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = Path(__file__).with_name("ui.html")
+ASPECTS = ("9:16", "16:9", "1:1")
+SERVED = {".png", ".jpg", ".jpeg", ".mp4"}
+MAX_BODY = 1_000_000
+
+
+class Problem(Exception):
+    """Something to tell the person at the page."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+class Job:
+    """The one ``make_video.py`` run in progress, or the last one that finished."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.process: Optional[subprocess.Popen[str]] = None
+        self.label = ""
+        self.stopping = False
+        self.log: Deque[str] = deque(maxlen=200)
+
+    def running(self) -> bool:
+        return self.process is not None and self.process.poll() is None
+
+    def start(self, label: str, args: List[str]) -> None:
+        with self.lock:
+            if self.running():
+                raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
+            self.label, self.stopping = label, False
+            self.log.clear()
+            self.process = subprocess.Popen(
+                [sys.executable, "-u", str(ROOT / "make_video.py"), *args],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+
+    def _read(self, process: subprocess.Popen[str]) -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            if line.strip():
+                self.log.append(line.rstrip())
+        process.wait()
+
+    def stop(self) -> None:
+        """Ctrl-C: scenes already paid for are finished and kept, the rest never start."""
+        if self.running() and self.process is not None:
+            self.stopping = True
+            self.process.send_signal(signal.SIGINT)
+
+    def state(self) -> Dict[str, Any]:
+        code = self.process.poll() if self.process else None
+        return {
+            "label": self.label,
+            "running": self.running(),
+            "stopping": self.stopping and self.running(),
+            "stopped": self.stopping and not self.running() and bool(code),
+            "failed": bool(code) and not self.stopping,
+            "log": list(self.log)[-40:],
+        }
+
+
+class Studio:
+    def __init__(self, out: Path):
+        self.out = out.resolve()
+        self.job = Job()
+
+    # ── What the page shows ──────────────────────────────────────────────
+
+    def folder(self, slug: str) -> Path:
+        """A video's folder. Only names that are really there, so no path tricks."""
+        if slugify(slug, 200) != slug or not (self.out / slug / "plan.json").is_file():
+            raise Problem("There is no such video.", 404)
+        return self.out / slug
+
+    def videos(self) -> List[Dict[str, Any]]:
+        plans = self.out.glob("*/plan.json") if self.out.is_dir() else []
+        newest = sorted(plans, key=lambda p: p.stat().st_mtime_ns, reverse=True)
+        return [v for v in (self.video(p.parent) for p in newest[:30]) if v]
+
+    def video(self, folder: Path) -> Optional[Dict[str, Any]]:
+        try:
+            plan = VideoPlan.model_validate_json((folder / "plan.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        pictures = {
+            s["id"]: (s.get("assets") or {}).get("image")
+            for s in _read(folder / "storyboard.json").get("scenes", [])
+        }
+        estimate = run.estimate_cost(plan, run.Options())
+        drawn = len(pictures) >= len(plan.scenes)
+        images = estimate["by_stage"].get("images", 0.0)
+        return {
+            "slug": folder.name,
+            "title": plan.title,
+            "aspect": plan.aspect_ratio,
+            "video_cost": round(estimate["full_render"] - (images if drawn else 0.0), 2),
+            "unpriced": estimate["unpriced"],
+            "drawn": drawn,
+            "final": self.url(folder / "final.mp4"),
+            "sample": self.url(folder / "sample" / "final.mp4"),
+            "scenes": [
+                {
+                    "id": s.id,
+                    "narration": s.narration,
+                    "visual_prompt": s.visual_prompt,
+                    "image": self.url(folder / "assets" / str(pictures.get(s.id) or "-")),
+                }
+                for s in plan.scenes
+            ],
+        }
+
+    def url(self, path: Path) -> Optional[str]:
+        if not path.is_file():
+            return None
+        # The file's time makes the browser fetch a new take instead of its cached one.
+        return f"/files/{quote(path.relative_to(self.out).as_posix())}?{path.stat().st_mtime_ns}"
+
+    def file(self, relative: str) -> Path:
+        path = (self.out / relative).resolve()
+        if not path.is_relative_to(self.out) or path.suffix.lower() not in SERVED:
+            raise Problem("Not found", 404)
+        if not path.is_file():
+            raise Problem("Not found", 404)
+        return path
+
+    # ── What its buttons do ──────────────────────────────────────────────
+
+    def act(self, action: str, body: Dict[str, Any]) -> None:
+        if action == "stop":
+            self.job.stop()
+        elif action == "draw":
+            self.draw(body)
+        elif action in ("redo", "reword", "sample", "render"):
+            folder = self.folder(str(body.get("slug", "")))
+            plan = ["--from-plan", str(folder / "plan.json")]
+            if action == "sample":
+                self.job.start("Making a sample of the first scene", [*plan, "--sample", "1"])
+            elif action == "render":
+                self.job.start("Making the video", plan)
+            else:
+                scene = _whole(body.get("scene"))
+                if action == "reword":
+                    self.reword(folder, scene, str(body.get("visual_prompt", "")))
+                    self.job.start(f"Drawing scene {scene}", [*plan, "--storyboard"])
+                else:
+                    self.job.start(
+                        f"Drawing scene {scene} again",
+                        [*plan, "--storyboard", "--redo", str(scene)],
+                    )
+        else:
+            raise Problem("Not found", 404)
+
+    def draw(self, body: Dict[str, Any]) -> None:
+        script = str(body.get("script", "")).strip()
+        title = " ".join(str(body.get("title", "")).split())
+        aspect = str(body.get("aspect", ""))
+        if not script:
+            raise Problem("Paste a script first.")
+        if aspect not in ASPECTS:
+            raise Problem("Pick a shape for the video.")
+        if self.job.running():
+            raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
+        scripts = self.out / ".scripts"
+        scripts.mkdir(parents=True, exist_ok=True)
+        saved = scripts / f"{slugify(title or script[:60])}.txt"
+        saved.write_text(script + "\n", encoding="utf-8")
+        args = [str(saved), "--storyboard", "--aspect", aspect, "--out", str(self.out)]
+        if title:
+            args.append(f"--title={title}")
+        self.job.start("Drawing the pictures", args)
+
+    def reword(self, folder: Path, scene: int, prompt: str) -> None:
+        prompt = " ".join(prompt.split())
+        if not prompt:
+            raise Problem("Say what the picture should show.")
+        if self.job.running():
+            raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
+        plan = VideoPlan.model_validate_json((folder / "plan.json").read_text("utf-8"))
+        match = [s for s in plan.scenes if s.id == scene]
+        if not match:
+            raise Problem("There is no such scene.", 404)
+        match[0].visual_prompt = prompt
+        run.save_plan(plan, folder)
+
+
+def _read(path: Path) -> Dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _whole(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise Problem("There is no such scene.", 404)
+    return value
+
+
+def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def handle_safely(self, work: Any) -> None:
+            try:
+                # A web page elsewhere can point its own name at 127.0.0.1; it can't fake Host.
+                host = self.headers.get("Host", "").rsplit(":", 1)[0]
+                if host not in ("127.0.0.1", "localhost"):
+                    raise Problem("Open this page on 127.0.0.1", 403)
+                work()
+            except Problem as exc:
+                self.close_connection = True  # the body may not have been read
+                self.send_json({"error": str(exc)}, exc.status)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
+
+        def do_GET(self) -> None:
+            self.handle_safely(self.get)
+
+        def do_POST(self) -> None:
+            self.handle_safely(self.post)
+
+        def get(self) -> None:
+            path = urlsplit(self.path).path
+            if path == "/":
+                page = PAGE.read_text(encoding="utf-8").replace("__TOKEN__", token)
+                self.send_body(page.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/api/state":
+                self.check_token()
+                self.send_json({"job": studio.job.state(), "videos": studio.videos()})
+            elif path.startswith("/files/"):
+                self.send_file(studio.file(unquote(path[len("/files/") :])))
+            else:
+                raise Problem("Not found", 404)
+
+        def post(self) -> None:
+            length = self.headers.get("Content-Length", "")
+            if not length.isdigit() or int(length) > MAX_BODY:
+                self.close_connection = True
+                raise Problem("That is too long.", 413)
+            raw = self.rfile.read(int(length))
+            self.check_token()
+            path = urlsplit(self.path).path
+            if not path.startswith("/api/"):
+                raise Problem("Not found", 404)
+            try:
+                body = json.loads(raw or b"{}")
+            except ValueError as exc:
+                raise Problem("Bad request") from exc
+            if not isinstance(body, dict):
+                raise Problem("Bad request")
+            studio.act(path[len("/api/") :], body)
+            self.send_json({"job": studio.job.state()})
+
+        def check_token(self) -> None:
+            if not secrets.compare_digest(self.headers.get("X-Studio-Token", ""), token):
+                raise Problem("Reload the page.", 403)
+
+        def send_json(self, data: Dict[str, Any], status: int = 200) -> None:
+            self.send_body(json.dumps(data).encode("utf-8"), "application/json", status)
+
+        def send_body(self, body: bytes, kind: str, status: int = 200) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def send_file(self, path: Path) -> None:
+            """The file, or the part a video player asks for so that seeking works."""
+            size = path.stat().st_size
+            start, end, status = 0, size - 1, 200
+            asked = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+            if asked and any(asked.groups()):
+                first, last = asked.groups()
+                if first:
+                    start, end = int(first), min(int(last or end), end)
+                else:
+                    start = max(size - int(last), 0)
+                if start > end:
+                    raise Problem("Bad range", 416)
+                status = 206
+            self.send_response(status)
+            self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "video/mp4")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            with path.open("rb") as fh:
+                fh.seek(start)
+                left = end - start + 1
+                while left > 0 and (chunk := fh.read(min(left, 1 << 16))):
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+
+    return Handler
+
+
+def serve(out: Path, port: int = 8765, open_browser: bool = True) -> int:
+    studio = Studio(out)
+    handler = make_handler(studio, secrets.token_urlsafe(24))
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError as exc:
+        print(f"error: port {port} is taken ({exc}); try --port {port + 1}", file=sys.stderr)
+        return 1
+    server.daemon_threads = True
+    address = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Studio: {address}  (Ctrl-C here closes it)")
+    if open_browser and not os.getenv("SSH_CONNECTION"):
+        webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        if studio.job.running() and studio.job.process is not None:
+            # Ctrl-C in a terminal reaches the running job too; let it finish cleanly.
+            print("\nWaiting for the scenes in progress...")
+            studio.job.process.wait()
+    finally:
+        server.server_close()
+    return 0

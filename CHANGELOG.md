@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `make_video.py --ui` opens the studio in your browser: paste a script, see every picture, try another or say what it should show, sample the first scene, then make the video with its price on the button. Local only, no new dependencies. Stopping a render (also with Ctrl-C in the terminal) no longer starts the scenes still waiting, which used to be paid for anyway.
 - Smoother ElevenLabs narration: each scene is voiced with the lines before and after it as context, so the tone carries on across scenes instead of starting over at every cut. Also, a video folder that was moved keeps using its finished voice files.
 - `make_video.py my_script.txt --storyboard` makes only the pictures and shows them on one page (`storyboard.html`) next to the narration, so a bad picture is caught before paying for motion. `--redo 3` with it tries scene 3 again, and the full render reuses every picture kept.
 - Running `make_video.py` twice on the same script now reuses the plan the first run saved, edits included, so finished scenes are not made and paid for again. It used to write new prompts, and so new pictures, on every run, and `--plan-only` overwrote an edited plan. `--fresh` writes a new plan on purpose. When a plan has gaps, only the missing prompts are written.

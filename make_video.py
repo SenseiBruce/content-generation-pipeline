@@ -2,6 +2,7 @@
 """
 make_video.py — turn one script into a finished AI video.
 
+    python3 make_video.py --ui                             # the same, in your browser
     python3 make_video.py my_script.txt
     python3 make_video.py --check                          # confirm keys, make nothing
     python3 make_video.py my_script.txt --aspect 16:9 --animate kling
@@ -63,6 +64,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--check", action="store_true", help="check keys and providers; generates nothing"
     )
+    p.add_argument(
+        "--ui", action="store_true", help="open the studio in your browser instead of commands"
+    )
+    p.add_argument("--port", type=int, default=8765, help="port for --ui")
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
     p.add_argument(
         "--split-long",
@@ -168,6 +173,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.ui:
+        from studio import ui
+
+        return ui.serve(args.out, args.port)
     if args.sample is not None and args.sample < 1:
         print("error: --sample needs a number of scenes, 1 or more", file=sys.stderr)
         return 2
@@ -384,4 +393,8 @@ def describe_estimate(est: dict, scenes: int) -> str:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        print("\nStopped. Finished scenes are kept and reused next time.", file=sys.stderr)
+        sys.exit(130)

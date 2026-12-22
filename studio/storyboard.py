@@ -11,7 +11,6 @@ from __future__ import annotations
 import html
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
@@ -41,7 +40,7 @@ def make(plan: VideoPlan, folder: Path, opts: run.Options, assets: Path) -> Stor
     costs.check_budget(costs.summarize(planned, limit), limit)
 
     before = {p.name: run._stamp(p) for p in assets.iterdir() if p.is_file()}
-    with ThreadPoolExecutor(max_workers=max(opts.workers, 1)) as pool:
+    with run.worker_pool(opts.workers) as pool:
         jobs = [
             pool.submit(run._make_image, plan, i, assets, provider) for i in range(len(plan.scenes))
         ]
