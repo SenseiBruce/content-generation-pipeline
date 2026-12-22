@@ -58,7 +58,7 @@ jobs:
           pip install -r requirements.lock
           pip install mypy==1.11.2 types-requests==2.32.0.20240907
       - name: Typecheck
-        run: mypy agents pipeline
+        run: mypy agents pipeline studio channels
 
   test:
     runs-on: ubuntu-latest
@@ -77,8 +77,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.lock
           pip install -r requirements-dev.txt
+      - name: Install FFmpeg
+        # Without it every test that renders a real video is skipped.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ffmpeg
       - name: Test
-        run: pytest --cov=agents --cov=pipeline --cov-report=term --disable-socket
+        run: pytest --cov=agents --cov=pipeline --cov=studio --cov=channels --cov-report=term --disable-socket
 
   audit:
     runs-on: ubuntu-latest

@@ -89,7 +89,7 @@ def map_scenes(curve: List[Tuple[float, float]], timeline: Dict[str, Any]) -> Di
     scenes = timeline.get("scenes") or []
     if duration <= 0 or not scenes or not curve:
         return {}
-    rows = []
+    rows: List[Dict[str, Any]] = []
     for i, s in enumerate(scenes):
         start = float(s.get("start", 0)) / duration
         end = float(s.get("end", duration)) / duration
