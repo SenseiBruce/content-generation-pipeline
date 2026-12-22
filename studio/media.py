@@ -17,7 +17,7 @@ from typing import Dict, List, Optional, Sequence
 # needs. ``ffmpeg-full`` has it, but Homebrew keeps that one off PATH.
 FFMPEG_FULL_DIRS = ("/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin")
 NO_CAPTIONS_HELP = (
-    "this FFmpeg can't burn captions (built without libass). On a Mac: "
+    "no FFmpeg that can burn captions was found (it needs libass). On a Mac: "
     "brew install ffmpeg-full (found automatically), or set FFMPEG_BIN, or use --no-captions"
 )
 

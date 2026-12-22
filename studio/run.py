@@ -141,9 +141,6 @@ def estimate_cost(plan: VideoPlan, opts: Options) -> Dict[str, Any]:
 
 def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     started = time.monotonic()
-    # Captions are burned in last; find out now, not after paying for every scene.
-    if opts.captions and not can_burn_captions():
-        raise MediaError(NO_CAPTIONS_HELP)
     assets = folder / "assets"
     work = folder / "work"
     assets.mkdir(parents=True, exist_ok=True)
@@ -164,6 +161,9 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
     planned = costs.summarize(costs.estimate(plan, providers, rates), max_cost)
     log.info("Estimated cost from scratch: $%.2f", planned["full_render"])
     costs.check_budget(planned, max_cost)
+    # Captions are burned in last; find out now, not after paying for every scene.
+    if opts.captions and not can_burn_captions():
+        raise MediaError(NO_CAPTIONS_HELP)
     # A file that is still here, unchanged, afterwards was reused from the cache. One the
     # stage threw away and made again (too small, missing its metadata) has a new mtime.
     before = {p.name: _stamp(p) for p in assets.iterdir() if p.is_file()}
