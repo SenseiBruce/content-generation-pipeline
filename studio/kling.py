@@ -12,7 +12,7 @@ Endpoints follow Kling's current API (``/image-generation/<model>``,
 
 When the account's limit of tasks at once is reached, a new task waits for a free
 slot, up to ``KLING_BUSY_WAIT`` seconds (default 600). A task already paid for is
-picked up again by the next run instead of being started twice.
+picked up again by the next run of the same plan instead of being started twice.
 """
 
 from __future__ import annotations

@@ -1,6 +1,5 @@
 """Kling when things go wrong: busy, flaky network, interrupted runs, refusals."""
 
-import json
 from pathlib import Path
 
 import pytest
@@ -153,7 +152,8 @@ def test_failed_scenes_are_named_with_the_reason(fake, tmp_path, monkeypatch):
     path, used, why = run._make_image(plan, 0, tmp_path, "kling")
     assert path.exists() and used == "pollinations" and "1102" in why
     text = make_video.describe_stand_ins(
-        [{"scene": 7, "stage": "image", "wanted": "kling", "used": used, "reason": why}]
+        [{"scene": 7, "stage": "image", "wanted": "kling", "used": used, "reason": why}],
+        tmp_path / "plan.json",
     )
     assert "scene 7 image: pollinations instead of kling" in text and "1102" in text
-    assert json.dumps(why)
+    assert f"--from-plan {tmp_path / 'plan.json'}" in text
