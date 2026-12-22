@@ -15,7 +15,7 @@
     "fal": {"unit": "megapixel", "price": 0.025, "note": "FLUX.1 dev, billed per megapixel rounded up"},
     "openai": {"unit": "image", "price": 0.063, "note": "gpt-image-1 medium quality at 1024x1536"},
     "gemini": {"unit": "image", "price": 0.039, "note": "gemini-2.5-flash-image: about 1,290 output tokens at $30 per million"},
-    "kling": {"unit": "image", "price": null, "note": "no published API price found; set yours in STUDIO_RATES"}
+    "kling": {"unit": "image", "price": 0.028, "note": "Kling Image 3.0, 1K or 2K (kling.ai/document-api/pricing/base/image.md, checked 2026-12-23)"}
   },
   "motion": {
     "kenburns": {"unit": "second", "price": 0.0, "note": "local zoom and pan"},
