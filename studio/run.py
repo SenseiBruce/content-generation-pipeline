@@ -246,8 +246,17 @@ def render(
     # 1. Voiceover and images run in parallel; both are network-bound.
     with ThreadPoolExecutor(max_workers=max(opts.workers, 1)) as pool:
         audio_jobs = [
-            pool.submit(voice.synthesize, s.narration, s.id, assets, tts, opts.voice)
-            for s in plan.scenes
+            pool.submit(
+                voice.synthesize,
+                s.narration,
+                s.id,
+                assets,
+                tts,
+                opts.voice,
+                before=plan.scenes[i - 1].narration if i else "",
+                after=plan.scenes[i + 1].narration if i + 1 < n else "",
+            )
+            for i, s in enumerate(plan.scenes)
         ]
         image_jobs = [pool.submit(_make_image, plan, i, assets, img) for i in range(n)]
         audios: List[SceneAudio] = [j.result() for j in audio_jobs]
