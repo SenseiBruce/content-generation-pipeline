@@ -11,6 +11,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --fresh            # new prompts for a script made before
     python3 make_video.py my_script.txt --estimate         # price it, make nothing
     python3 make_video.py my_script.txt --max-cost 2       # refuse if over $2
+    python3 make_video.py my_script.txt --storyboard       # only the pictures, on one page
     python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture, scene 3
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
@@ -37,13 +38,14 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import costs, redo, script_check
+from studio import costs, redo, script_check, storyboard
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.run import (
     DEFAULT_OUT,
     Options,
     PlanError,
+    Result,
     estimate_cost,
     fill_prompts,
     plan_for_script,
@@ -108,6 +110,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--fresh",
         action="store_true",
         help="write a new plan even if this script already has one (new prompts, new pictures)",
+    )
+    p.add_argument(
+        "--storyboard",
+        action="store_true",
+        help="make only the pictures and a page showing them; the render reuses them",
     )
     p.add_argument("--title", default="", help="video title (default: from the script)")
     p.add_argument(
@@ -282,18 +289,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.redo:
         try:
             wanted = redo.parse_scenes(args.redo)
-            again = redo.set_aside(out / "timeline.json", assets, wanted, args.redo_part)
+            again = redo.set_aside(out, assets, wanted, args.redo_part)
         except redo.RedoError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+
+    def build() -> Result | storyboard.Storyboard:
+        if args.storyboard:
+            return storyboard.make(plan, out, opts, assets)
+        return render(plan, out, opts, assets_dir=assets)
+
     try:
-        result = render(plan, out, opts, assets_dir=assets)
+        result = build()
         failed = [s for s in result.stand_ins if again and s["scene"] in again.moved]
         if again and failed:
             print(describe_stand_ins(failed, folder / "plan.json"))
             print("Keeping the old take of those scenes.")
             again.put_back({s["scene"] for s in failed})
-            result = render(plan, out, opts, assets_dir=assets)
+            result = build()
         if again and again.moved:
             print(f"\nThe old take is kept in {again.old}")
         again = None  # done; nothing left to put back
@@ -306,6 +319,17 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if again:  # the render didn't finish: leave the video as it was
             again.put_back(list(again.moved))
+    if isinstance(result, storyboard.Storyboard):
+        print(f"\nStoryboard: {result.page} (open it in a browser)")
+        print(costs.format_line(result.cost))
+        if result.stand_ins:
+            print(describe_stand_ins(result.stand_ins, folder / "plan.json", " --storyboard"))
+        est = estimate_cost(plan, opts)
+        rest = est["full_render"] - est["by_stage"].get("images", 0.0)
+        redo_command = f"python3 make_video.py --from-plan {folder / 'plan.json'}"
+        print(f"New picture for scene 3: {redo_command} --storyboard --redo 3")
+        print(f"Make the video (about ${rest:.2f} more, for voice and motion): {redo_command}")
+        return 0
     print(f"\nFinal video:     {result.final}")
     print(f"Without captions: {result.clean}")
     print(f"Timeline + SFX:  {result.timeline}")
@@ -331,14 +355,14 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def describe_stand_ins(stand_ins: list[dict], plan: Path) -> str:
+def describe_stand_ins(stand_ins: list[dict], plan: Path, flags: str = "") -> str:
     lines = [f"\nNOTE: {len(stand_ins)} item(s) came from a fallback, not the provider you chose:"]
     for s in stand_ins:
         lines.append(
             f"  scene {s['scene']} {s['stage']}: {s['used']} instead of {s['wanted']}"
             f" ({s['reason']})"
         )
-    lines.append(f"Retry just these: python3 make_video.py --from-plan {plan}")
+    lines.append(f"Retry just these: python3 make_video.py --from-plan {plan}{flags}")
     return "\n".join(lines)
 
 

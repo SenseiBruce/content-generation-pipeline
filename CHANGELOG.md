@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `make_video.py my_script.txt --storyboard` makes only the pictures and shows them on one page (`storyboard.html`) next to the narration, so a bad picture is caught before paying for motion. `--redo 3` with it tries scene 3 again, and the full render reuses every picture kept.
 - Running `make_video.py` twice on the same script now reuses the plan the first run saved, edits included, so finished scenes are not made and paid for again. It used to write new prompts, and so new pictures, on every run, and `--plan-only` overwrote an edited plan. `--fresh` writes a new plan on purpose. When a plan has gaps, only the missing prompts are written.
 - `make_video.py --from-plan <plan.json> --redo 3` gives chosen scenes a new picture and clip (`--redo-part motion`, `voice` or `all` for other parts) and reuses every other scene. The old take is kept in `assets/old/`, and goes back by itself if the provider fails.
 - `make_video.py --sample N` renders only the first N scenes into `<folder>/sample/`, a cheap way to hear the voice and see the look before paying for a whole video. The full plan is saved too, and the full render reuses the sample's voice, pictures and clips.

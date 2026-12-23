@@ -133,6 +133,18 @@ saved next to it, so when the look and the voice are right, the command it print
 (`--from-plan .../plan.json`) makes the full video and reuses what the sample
 already paid for. `--max-cost` applies to the sample's own cost.
 
+### Seeing the pictures first
+
+```bash
+python3 make_video.py my_script.txt --storyboard
+```
+
+Makes one picture per scene, no voice and no motion, and writes
+`storyboard.html`: each picture next to its narration. Motion is most of what a
+video costs, so this is the time to fix a picture. Add `--redo 3` for another
+take of scene 3, or edit its `visual_prompt` in `plan.json`. The render then
+reuses every picture you kept. `--max-cost` applies to the pictures only.
+
 ### Making one scene again
 
 ```bash

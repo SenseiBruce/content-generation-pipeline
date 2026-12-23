@@ -103,9 +103,23 @@ def test_new_picture_means_a_new_clip(tmp_path: Path):
         (assets / name).write_text(name)
     timeline = tmp_path / "timeline.json"
     timeline.write_text(json.dumps({"scenes": [{"id": 1, "assets": used}]}))
-    assert sorted(redo.set_aside(timeline, assets, [1], "picture").moved[1]) == ["i.png", "m.mp4"]
-    assert sorted(redo.set_aside(timeline, assets, [1], "voice").moved[1]) == ["v.json", "v.mp3"]
+    assert sorted(redo.set_aside(tmp_path, assets, [1], "picture").moved[1]) == ["i.png", "m.mp4"]
+    assert sorted(redo.set_aside(tmp_path, assets, [1], "voice").moved[1]) == ["v.json", "v.mp3"]
     assert sorted(p.name for p in (assets / "old").iterdir()) == ["1", "2"]
+
+
+def test_storyboard_redo_also_retires_the_clip(tmp_path: Path):
+    """The clip is named after the picture, so an old one would be reused by mistake."""
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    for name in ("i.png", "m.mp4"):
+        (assets / name).write_text(name)
+    for name, used in (
+        ("timeline.json", {"image": "i.png", "motion": "m.mp4"}),
+        ("storyboard.json", {"image": "i.png"}),
+    ):
+        (tmp_path / name).write_text(json.dumps({"scenes": [{"id": 1, "assets": used}]}))
+    assert sorted(redo.set_aside(tmp_path, assets, [1], "picture").moved[1]) == ["i.png", "m.mp4"]
 
 
 def test_redo_mistakes_are_explained(video, capsys):
