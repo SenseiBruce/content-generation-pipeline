@@ -8,7 +8,7 @@ person can tweak narration, prompts or motion before rendering.
 from __future__ import annotations
 
 import re
-from typing import List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -89,3 +89,5 @@ class SceneTiming(BaseModel):
     visual: str
     sfx: List[str] = Field(default_factory=list)
     visual_path: Optional[str] = None
+    # Names in the assets folder: voice, image and (with AI motion) motion.
+    assets: Dict[str, str] = Field(default_factory=dict)

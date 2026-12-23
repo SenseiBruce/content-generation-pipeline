@@ -331,6 +331,15 @@ def render(
                         visual=s.visual_prompt,
                         sfx=s.sfx,
                         visual_path=_rel(motion[i] or images[i], folder),
+                        assets={
+                            kind: Path(path).name
+                            for kind, path in (
+                                ("voice", audios[i].path),
+                                ("image", images[i]),
+                                ("motion", motion[i]),
+                            )
+                            if path is not None
+                        },
                     ).model_dump()
                     for i, s in enumerate(plan.scenes)
                 ],

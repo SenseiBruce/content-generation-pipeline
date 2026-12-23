@@ -128,6 +128,22 @@ saved next to it, so when the look and the voice are right, the command it print
 (`--from-plan .../plan.json`) makes the full video and reuses what the sample
 already paid for. `--max-cost` applies to the sample's own cost.
 
+### Making one scene again
+
+```bash
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 2,5 --redo-part voice
+```
+
+Gives scene 3 a new picture and clip and reuses everything else, so you pay for
+that scene only. `--redo-part` is `picture` (the default), `motion`, `voice` or
+`all`. To change what the scene shows, edit its `visual_prompt` in `plan.json`
+and render with `--from-plan`; no `--redo` is needed for that.
+
+The old take moves to `assets/old/<n>/`. If the new one is worse, copy those
+files back into `assets/` and render with `--from-plan` again. If the provider
+fails, the old take is put back by itself.
+
 ### Running it
 
 ```bash
