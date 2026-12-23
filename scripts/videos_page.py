@@ -51,6 +51,8 @@ def find_folders(roots: List[Path]) -> List[Path]:
             continue
         for timeline in root.rglob("timeline.json"):
             folder = timeline.parent
+            if folder.name == "sample":  # make_video.py --sample: a test, not a video
+                continue
             if (folder / "final.mp4").exists() or (folder / "clean.mp4").exists():
                 found.add(folder)
     return sorted(found)

@@ -128,3 +128,29 @@ def test_ai_motion_clips_are_fitted_to_scene_length(tmp_path: Path, monkeypatch)
     folder = tmp_path / "out" / "tiny-test"
     timeline = json.loads((folder / "timeline.json").read_text())
     assert abs(_duration(folder / "final.mp4") - timeline["duration"]) < 0.15
+
+
+def test_sample_renders_first_scene_and_full_video_reuses_it(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setenv("STUDIO_KENBURNS_UPSCALE", "1")
+    script = tmp_path / "s.txt"
+    script.write_text(SCRIPT, encoding="utf-8")
+    offline = ["--tts", "silent", "--images", "placeholder", "--animate", "kenburns", "--no-llm"]
+    argv = [str(script), *offline, "--out", str(tmp_path / "out"), "--sample", "1"]
+    assert make_video.main(argv) == 0
+    folder = tmp_path / "out" / "tiny-test"
+    sample = json.loads((folder / "sample" / "timeline.json").read_text())
+    assert [s["id"] for s in sample["scenes"]] == [1]
+    assert (folder / "sample" / "final.mp4").exists() and not (folder / "final.mp4").exists()
+    assert len(json.loads((folder / "plan.json").read_text())["scenes"]) == 2
+    assert f"--from-plan {folder / 'plan.json'}" in capsys.readouterr().out
+
+    made = {p.name: p.stat().st_mtime_ns for p in (folder / "assets").iterdir()}
+    assert make_video.main(["--from-plan", str(folder / "plan.json"), *offline]) == 0
+    after = {p.name: p.stat().st_mtime_ns for p in (folder / "assets").iterdir()}
+    assert made.items() <= after.items() and len(after) > len(made)
+    cost = json.loads((folder / "cost.json").read_text())
+    assert {i["scene"] for i in cost["items"] if i["cached"]} == {1}
+
+
+def test_sample_needs_a_positive_number(tmp_path: Path):
+    assert make_video.main(["x.txt", "--sample", "0"]) == 2
