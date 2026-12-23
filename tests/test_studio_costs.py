@@ -123,7 +123,17 @@ def test_fal_images_are_billed_per_megapixel_rounded_up():
     assert costs.image_item("gemini", 1, "9:16", rates).cost == pytest.approx(0.039)
 
 
-def test_unknown_price_is_none_not_zero():
+def test_kling_and_elevenlabs_can_be_checked_against_a_limit(monkeypatch):
+    monkeypatch.delenv("KLING_IMAGE_MODEL", raising=False)
+    providers = {"tts": "elevenlabs", "images": "kling", "animate": "kling"}
+    plan = VideoPlan(scenes=[Scene(id=1, narration="Gold hit a record high today.")])
+    summary = costs.summarize(costs.estimate(plan, providers))
+    assert summary["unpriced"] == [] and summary["by_stage"]["images"] == 0.028
+    costs.check_budget(summary, 5.0)
+
+
+def test_unknown_price_is_none_not_zero(monkeypatch):
+    monkeypatch.setenv("KLING_IMAGE_MODEL", "kling-9")
     item = costs.image_item("kling", 1, "9:16", costs.load_rates())
     assert item.price is None and item.cost is None
 
@@ -146,7 +156,8 @@ def test_fal_frames_match_the_render():
 # ── Totals and the limit ─────────────────────────────────────────────────
 
 
-def test_cached_items_count_toward_full_render_only():
+def test_cached_items_count_toward_full_render_only(monkeypatch):
+    monkeypatch.setenv("KLING_IMAGE_MODEL", "kling-9")
     rates = costs.load_rates()
     items = [
         costs.image_item("gemini", 1, "9:16", rates, cached=True),
@@ -157,8 +168,8 @@ def test_cached_items_count_toward_full_render_only():
     assert summary["this_run"] == pytest.approx(0.039)
     assert summary["full_render"] == pytest.approx(0.078)
     assert summary["cached_items"] == 1
-    assert summary["unpriced"] == ["images:kling"]
-    assert "no price for images:kling" in costs.format_line(summary)
+    assert summary["unpriced"] == ["images:kling@kling-9"]
+    assert "no price for images:kling@kling-9" in costs.format_line(summary)
 
 
 def test_estimate_includes_motion_only_when_animating():

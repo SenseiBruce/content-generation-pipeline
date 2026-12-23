@@ -55,7 +55,7 @@ python3 scripts/video_costs.py --json
 ## Prices
 
 `studio/rates.json` holds the prices, checked on 2026-12-13 against each
-provider's pricing page:
+provider's pricing page (Kling again on 2026-12-23):
 
 | Stage | Provider | Price |
 |---|---|---|
@@ -68,7 +68,7 @@ provider's pricing page:
 | Images | fal FLUX.1 dev | $0.025 per megapixel, rounded up (1 MP for 9:16 and 16:9, 2 MP for 1:1) |
 | Images | OpenAI gpt-image-1 | $0.063 (medium quality, portrait) |
 | Images | Gemini 2.5 Flash Image | $0.039 |
-| Images | Kling | unknown, no published API price |
+| Images | Kling Image 3.0 | $0.028 at 1K or 2K |
 | Motion | Ken Burns | free |
 | Motion | fal Wan 2.2 | $0.08 per second at 720p, $0.04 at 480p |
 | Motion | Kling 3.0, audio off | $0.084 per second at 720p, $0.112 at 1080p (default), $0.42 at 4K |

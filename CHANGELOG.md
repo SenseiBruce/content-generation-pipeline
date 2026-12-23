@@ -38,6 +38,7 @@
 - Captions on the finance channel too: every Capital Architects upload (`run_pipeline.py`, `rerun_approved.py --upload`) adds the render's own `<hash>_<name>_final.srt` as its English caption track, or OpenLens's subtitles when the OpenLens cut is what went up (never the stitcher's, whose timings no longer fit the cut). A missing file or a refused track only logs. `UPLOAD_CAPTIONS=0` turns it off; each track costs about 450 of the day's 10,000 YouTube API units.
 
 ### Fixed
+- Kling pictures now have a price ($0.028 each, from Kling's published API prices). Without one, `--max-cost` and `STUDIO_MAX_COST` refused every render that used Kling for pictures, and `--estimate` left them out.
 - Uploads no longer pile into one publish slot when the next four days are full: the slot search keeps going (up to 60 days) on both channels. A YouTube error while reading the scheduled videos (quota, network) is logged instead of stopping the upload.
 - Uploads no longer fail on metadata YouTube refuses (`pipeline/youtube_meta.py`): both upload paths shorten titles over 100 characters at a word, swap `<` and `>` (which YouTube rejects) in titles and descriptions, keep descriptions under 5,000 bytes, and keep tags within YouTube's 500-character count (quotes and commas included) instead of a flat 25-tag cut, dropping duplicates. Each change is logged, with a warning when more than 15 hashtags would make YouTube ignore them all.
 - `run_pipeline.py` and `rerun_approved.py` compile again; `--dry-run` and `--max-stories` can be used together
