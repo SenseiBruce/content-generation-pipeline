@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Multimedia :: Video",
 ]
 dependencies = [
-    "feedparser==6.0.11",
+    "feedparser==6.0.14",
     "requests==2.33.0",
     "python-dotenv==1.2.2",
     "pydantic==2.9.2",
