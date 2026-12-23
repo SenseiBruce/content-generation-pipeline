@@ -8,7 +8,7 @@ person can tweak narration, prompts or motion before rendering.
 from __future__ import annotations
 
 import re
-from typing import List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -55,6 +55,8 @@ class VideoPlan(BaseModel):
     style: str = ""
     aspect_ratio: AspectRatio = "9:16"
     scenes: List[Scene] = Field(min_length=1)
+    # Which script and options this plan was made from; lets a second run reuse it.
+    script_key: str = ""
 
     @property
     def slug(self) -> str:
@@ -89,3 +91,5 @@ class SceneTiming(BaseModel):
     visual: str
     sfx: List[str] = Field(default_factory=list)
     visual_path: Optional[str] = None
+    # Names in the assets folder: voice, image and (with AI motion) motion.
+    assets: Dict[str, str] = Field(default_factory=dict)

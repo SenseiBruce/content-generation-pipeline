@@ -5,7 +5,8 @@ Providers (pick with ``--tts`` or ``STUDIO_TTS``):
 * ``edge``       Microsoft Edge neural voices via ``edge-tts``. Free, no key,
                  returns exact word timings. Default.
 * ``elevenlabs`` Most natural voices. Needs ``ELEVENLABS_API_KEY``; returns
-                 character timings that are turned into word timings.
+                 character timings that are turned into word timings. Each scene
+                 is sent with the lines around it, so the tone carries over.
 * ``openai``     ``gpt-4o-mini-tts``. Needs ``OPENAI_API_KEY``.
 * ``voicebox``   The Voicebox (Qwen3-TTS) server the news pipeline already uses,
                  including cloned voice profiles. Needs ``VOICEBOX_PROFILE_ID``.
@@ -29,6 +30,7 @@ import logging
 import os
 import re
 import time
+from functools import partial
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -44,6 +46,7 @@ DEFAULT_VOICES = {
     "silent": "",
 }
 WORDS_PER_SECOND = 2.6
+CONTEXT_CHARS = 500  # of the neighbouring scenes, sent to ElevenLabs
 RETRY_ATTEMPTS = 3
 RETRY_DELAY = 2.0  # seconds before the second try; doubles after each failure
 
@@ -135,20 +138,34 @@ def _edge(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     return asyncio.run(run())
 
 
-def _elevenlabs(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+def _elevenlabs(
+    text: str, voice: str, out: Path, before: str = "", after: str = ""
+) -> Optional[List[WordTiming]]:
     key = os.getenv("ELEVENLABS_API_KEY", "")
     if not key:
         raise VoiceSetupError("ELEVENLABS_API_KEY is not set")
-    resp = http_client.post(
-        f"https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps",
-        headers={"xi-api-key": key, "Content-Type": "application/json"},
-        json={
-            "text": text,
-            "model_id": os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2"),
-            "output_format": "mp3_44100_128",
-        },
-        timeout=180,
-    )
+    model = os.getenv("ELEVENLABS_MODEL") or "eleven_multilingual_v2"
+    payload = {"text": text, "model_id": model, "output_format": "mp3_44100_128"}
+    # The lines around this one, not spoken: they keep the tone going from scene to scene.
+    context: Dict[str, str] = {}
+    if not model.startswith("eleven_v3"):  # v3 doesn't take them
+        if before:
+            context["previous_text"] = before[-CONTEXT_CHARS:]
+        if after:
+            context["next_text"] = after[:CONTEXT_CHARS]
+
+    def ask(body: Dict[str, str]) -> http_client.Response:
+        return http_client.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps",
+            headers={"xi-api-key": key, "Content-Type": "application/json"},
+            json=body,
+            timeout=180,
+        )
+
+    resp = ask({**payload, **context})
+    if context and getattr(resp, "status_code", 200) in (400, 422):
+        log.info("ElevenLabs refused the request (%s); asking without context", resp.status_code)
+        resp = ask(payload)
     resp.raise_for_status()
     data = resp.json()
     out.write_bytes(base64.b64decode(data["audio_base64"]))
@@ -302,8 +319,15 @@ def synthesize(
     out_dir: Path,
     provider: str,
     voice: str = "",
+    before: str = "",
+    after: str = "",
 ) -> SceneAudio:
-    """Voice one scene, reusing the cached file when text and voice are unchanged."""
+    """Voice one scene, reusing the cached file when text and voice are unchanged.
+
+    ``before`` and ``after`` are the neighbouring scenes' lines, for providers that
+    can match their tone. They are left out of the cache key on purpose: editing
+    one scene shouldn't mean paying for its neighbours again.
+    """
     fn, ext = PROVIDERS[provider]
     voice = voice or DEFAULT_VOICES.get(provider, "")
     spoken = _clean_for_speech(text)
@@ -321,9 +345,13 @@ def synthesize(
     out = out_dir / f"voice_{scene_id:02d}_{key}.{ext}"
     meta = out.with_suffix(".json")
     if out.exists() and meta.exists() and out.stat().st_size > 0:
-        return SceneAudio.model_validate_json(meta.read_text(encoding="utf-8"))
+        cached = SceneAudio.model_validate_json(meta.read_text(encoding="utf-8"))
+        # The saved path is stale once the video's folder has been moved.
+        return cached.model_copy(update={"path": str(out)})
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    if provider == "elevenlabs":
+        fn = partial(_elevenlabs, before=_clean_for_speech(before), after=_clean_for_speech(after))
     words = _call_with_retries(provider, fn, spoken, voice, out)
     duration = probe_duration(out)
     if not words:

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video studio</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f7f6; --panel: #fff; --ink: #17201c; --soft: #59655f;
+  --line: #d5dbd8; --act: #0b6b4f; --on-act: #fff; --bad: #a92b1d; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121614; --panel: #1b211e; --ink: #e9eeeb;
+  --soft: #a2aea8; --line: #37413c; --act: #5fcfa6; --on-act: #06261b; --bad: #ff9a8c; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 96px; }
+h1 { font-size: 24px; margin: 0 0 16px; }
+h2 { font-size: 20px; margin: 0; }
+h3 { font-size: 14px; margin: 0 0 4px; }
+section, .video { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 16px; margin-bottom: 24px; }
+label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+textarea, input, select { width: 100%; font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+#script { min-height: 200px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-top: 16px; }
+.row > div { flex: 1 1 200px; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 16px; border-radius: 6px;
+  border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+button.main { background: var(--act); border-color: var(--act); color: var(--on-act); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.head h2 { flex: 1 1 240px; overflow-wrap: anywhere; }
+.scenes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.scene img, .empty { width: 100%; border-radius: 6px; display: block; object-fit: cover;
+  background: var(--bg); }
+.empty { display: grid; place-items: center; color: var(--soft); font-size: 14px; }
+.scene p { margin: 0 0 8px; }
+.scene .body { padding-top: 8px; }
+.scene textarea { font-size: 14px; min-height: 96px; margin: 8px 0; }
+.scene button { width: 100%; }
+summary { cursor: pointer; min-height: 32px; font-size: 14px; color: var(--soft); }
+video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; margin-bottom: 16px; }
+.soft { color: var(--soft); font-size: 14px; }
+#job { position: fixed; inset: auto 0 0 0; background: var(--panel); border-top: 1px solid var(--line); }
+#job > div { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: flex; gap: 16px;
+  align-items: center; }
+#job p { margin: 0; flex: 1; min-width: 0; }
+#job .soft { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+#job pre { max-width: 1200px; max-height: 240px; margin: 0 auto; padding: 0 16px 12px; overflow: auto;
+  font-size: 13px; white-space: pre-wrap; }
+.bad { color: var(--bad); }
+#error { margin: 12px 0 0; min-height: 24px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video studio</h1>
+  <section>
+    <form id="new">
+      <label for="script">Script</label>
+      <textarea id="script" placeholder="Paste the script from ChatGPT"></textarea>
+      <div class="row">
+        <div><label for="title">Title (optional)</label><input id="title" autocomplete="off"></div>
+        <div><label for="aspect">Shape</label><select id="aspect">
+          <option value="9:16">Vertical, 9:16</option><option value="16:9">Wide, 16:9</option>
+          <option value="1:1">Square, 1:1</option></select></div>
+        <button class="main" data-busy>Draw the pictures</button>
+      </div>
+      <p id="error" class="bad" role="alert"></p>
+    </form>
+  </section>
+  <div id="videos"></div>
+</main>
+<div id="job" hidden>
+  <div><p><strong id="job-label"></strong><span id="job-line" class="soft"></span></p>
+    <button id="log-toggle" aria-expanded="false">Details</button>
+    <button id="stop">Stop</button></div>
+  <pre id="log" hidden></pre>
+</div>
+<script>
+const token = "__TOKEN__";
+const $ = id => document.getElementById(id);
+let shown = "", busy = false;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c != null));
+  return node;
+}
+async function call(path, body) {
+  const options = { headers: { "X-Studio-Token": token } };
+  if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
+  const reply = await fetch("/api/" + path, options);
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error);
+  return data;
+}
+async function act(path, body = {}) {
+  $("error").textContent = "";
+  try { await call(path, body); await refresh(); return true; }
+  catch (e) { $("error").textContent = e.message; $("error").scrollIntoView({ block: "center" }); }
+}
+const money = n => "$" + n.toFixed(2);
+function button(text, onclick, main) {
+  const b = el("button", { type: "button", textContent: text, onclick, disabled: busy });
+  b.dataset.busy = ""; if (main) b.className = "main"; return b;
+}
+function sceneCard(v, s) {
+  const ratio = v.aspect.replace(":", " / ");
+  const picture = s.image ? el("img", { src: s.image, alt: s.visual_prompt, loading: "lazy" })
+                          : el("div", { className: "empty", textContent: "No picture yet" });
+  picture.style.aspectRatio = ratio;
+  const id = `p-${v.slug}-${s.id}`;
+  const words = el("textarea", { id, value: s.visual_prompt });
+  const label = el("label", { htmlFor: id, textContent: "What the picture shows" });
+  return el("div", { className: "scene" }, picture, el("div", { className: "body" },
+    el("h3", { textContent: "Scene " + s.id }), el("p", { textContent: s.narration }),
+    s.image ? button("Try another", () => act("redo", { slug: v.slug, scene: s.id })) : null,
+    el("details", {}, el("summary", { textContent: "Change the picture" }), label, words,
+      button("Draw this", () => act("reword",
+        { slug: v.slug, scene: s.id, visual_prompt: words.value })))));
+}
+function videoCard(v) {
+  const unknown = v.unpriced.length ? " or more" : "";
+  const price = ` (about ${money(v.video_cost)}${unknown})`;
+  const film = v.final || v.sample;
+  return el("div", { className: "video" },
+    el("div", { className: "head" }, el("h2", { textContent: v.title }),
+      button("Sample scene 1", () => act("sample", { slug: v.slug })),
+      button((v.final ? "Make the video again" : "Make the video") + price,
+        () => act("render", { slug: v.slug }), true)),
+    v.final ? el("p", { className: "soft", textContent: "Finished scenes are reused, so a second run costs less than this." }) : null,
+    film ? el("video", { src: film, controls: true, preload: "metadata" }) : null,
+    !v.final && v.sample ? el("p", { className: "soft", textContent: "This is the sample, not the whole video." }) : null,
+    el("div", { className: "scenes" }, ...v.scenes.map(s => sceneCard(v, s))));
+}
+function editing() {
+  const a = document.activeElement;
+  return a && $("videos").contains(a) && a.tagName === "TEXTAREA";
+}
+function paint({ job, videos }) {
+  busy = job.running;
+  $("job").hidden = !job.label;
+  $("job-label").textContent = job.stopping ? "Stopping after the scenes in progress"
+    : job.running ? job.label : job.failed ? job.label + ": failed"
+    : job.stopped ? job.label + ": stopped" : job.label + ": done";
+  $("job-label").className = job.failed ? "bad" : "";
+  $("job-line").textContent = job.log.at(-1) || "";
+  $("log").textContent = job.log.join("\n");
+  $("stop").hidden = !job.running; $("stop").disabled = job.stopping;
+  document.querySelectorAll("[data-busy]").forEach(b => b.disabled = busy);
+  const now = JSON.stringify(videos);
+  if (now === shown || editing()) return;
+  const playing = [...document.querySelectorAll("video")].some(v => !v.paused);
+  if (playing) return;
+  const open = new Set([...document.querySelectorAll("details[open] textarea")].map(t => t.id));
+  shown = now;
+  $("videos").replaceChildren(...videos.map(videoCard));
+  open.forEach(id => { const t = $(id); if (t) t.closest("details").open = true; });
+}
+async function refresh() { paint(await call("state")); }
+async function loop() {
+  try { await refresh(); if ($("error").dataset.lost) { $("error").textContent = ""; delete $("error").dataset.lost; } }
+  catch (e) { $("error").textContent = e instanceof TypeError
+    ? "The studio is closed. Start it again in the terminal, then reload." : e.message; $("error").dataset.lost = "1"; }
+  setTimeout(loop, 1500);
+}
+$("new").onsubmit = async e => {
+  e.preventDefault();
+  await act("draw", { script: $("script").value, title: $("title").value, aspect: $("aspect").value });
+};
+$("stop").onclick = () => act("stop");
+$("log-toggle").onclick = () => {
+  $("log").hidden = !$("log").hidden;
+  $("log-toggle").setAttribute("aria-expanded", String(!$("log").hidden));
+};
+loop();
+</script>
+</body>
+</html>
