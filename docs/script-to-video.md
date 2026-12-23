@@ -116,6 +116,18 @@ Use `--from-plan` for the second run, not the script: the art director words its
 prompts a little differently each time, so starting from the script makes every
 scene again.
 
+### Trying one scene first
+
+```bash
+python3 make_video.py my_script.txt --sample 1
+```
+
+Renders only the first scene (or the first N) with the real voice, picture and
+motion, captions included, into `data/videos/<slug>/sample/`. The whole plan is
+saved next to it, so when the look and the voice are right, the command it prints
+(`--from-plan .../plan.json`) makes the full video and reuses what the sample
+already paid for. `--max-cost` applies to the sample's own cost.
+
 ### Running it
 
 ```bash

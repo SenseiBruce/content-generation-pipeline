@@ -26,6 +26,7 @@ AI voiceover, AI visuals, motion and word-highlighted captions:
 
 ```bash
 python3 make_video.py --check                              # confirm ElevenLabs/Kling keys
+python3 make_video.py my_script.txt --sample 1              # first scene only: a cheap test
 python3 make_video.py examples/sample_script.md            # vertical Short
 python3 make_video.py my_script.txt --aspect 16:9 --animate fal
 ```

@@ -101,3 +101,11 @@ def test_finance_pipeline_renders_are_listed(tmp_path: Path):
     assert by_title["Gold hits a record"]["thumbnail"].endswith("_thumbnail.jpg")
     assert by_title["SIP tips"]["uploaded"] is False  # no script in the archive
     assert by_title["SIP tips"]["channel"] == "Capital Architects (run_pipeline)"
+
+
+def test_samples_are_left_out(tmp_path):
+    for folder in (tmp_path / "gold", tmp_path / "gold" / "sample"):
+        folder.mkdir()
+        (folder / "timeline.json").write_text("{}")
+        (folder / "final.mp4").write_bytes(b"x")
+    assert videos_page.find_folders([tmp_path]) == [tmp_path / "gold"]
