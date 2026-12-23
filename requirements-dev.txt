@@ -2,7 +2,7 @@
 
 pytest==8.3.3
 pytest-cov==7.1.0
-pytest-socket==0.7.0
+pytest-socket==0.8.1
 ruff==0.6.9
 pip-tools==7.6.1
 mypy==1.11.2
