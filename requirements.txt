@@ -2,12 +2,12 @@
 # Python 3.11+ required
 
 # ── HTTP & Feeds ─────────────────────────────────────────────────────────────
-feedparser==6.0.11
+feedparser==6.0.14
 requests==2.33.0
 python-dotenv==1.2.2
 
 # ── Structured validation ────────────────────────────────────────────────────
-pydantic==2.9.2
+pydantic==2.14.4
 
 # ── OpenRouter / LLM ─────────────────────────────────────────────────────────
 # (OpenRouter is accessed via pipeline.http_client using the standard OpenAI
