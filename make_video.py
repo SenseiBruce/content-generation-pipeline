@@ -44,6 +44,7 @@ load_env(Path(__file__).parent / ".env")
 from studio import captions, costs, own_picture, redo, script_check, storyboard
 from studio.media import MediaError
 from studio.models import VideoPlan
+from studio.music import MOODS
 from studio.run import (
     DEFAULT_OUT,
     Options,
@@ -192,7 +193,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--transition", type=float, default=None, help="crossfade seconds (0 = hard cuts)"
     )
-    p.add_argument("--music", type=Path, help="optional background music file")
+    p.add_argument("--music", type=Path, help="music file, or a folder of mood folders")
+    p.add_argument("--mood", choices=MOODS, default="", help="mood for a --music folder")
     p.add_argument("--music-volume", type=float, default=0.12)
     p.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output root folder")
     return p.parse_args(argv)
@@ -219,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
         captions=not args.no_captions,
         music=args.music,
         music_volume=args.music_volume,
+        mood=args.mood,
         thumbnail=not args.no_thumbnail,
         cta=args.cta,
         thumb_text=args.thumb_text,
