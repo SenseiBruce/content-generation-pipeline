@@ -284,6 +284,8 @@ def generate_image(
         except Exception as exc:  # noqa: BLE001 - retried, then re-raised
             last = exc
             out.unlink(missing_ok=True)
+            if not getattr(exc, "retry", True):
+                break  # bad key, no credit, refused prompt: the same request fails again
             if attempt + 1 < attempts:
                 time.sleep(2 ** (attempt + 1))
     raise RuntimeError(f"image generation failed for scene {scene_id}: {last}") from last

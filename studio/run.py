@@ -73,6 +73,8 @@ class Result:
     providers: Dict[str, str] = field(default_factory=dict)
     thumbnail: Optional[Path] = None
     cost: Dict[str, Any] = field(default_factory=dict)
+    # Scenes a fallback made: {"scene", "stage", "wanted", "used", "reason"}
+    stand_ins: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def plan_from_script(
@@ -105,20 +107,26 @@ def _rel(path: Path, folder: Path) -> str:
         return str(path)
 
 
-def _make_image(plan: VideoPlan, i: int, assets: Path, provider: str) -> Tuple[Path, str]:
-    """The scene's still, and the provider that actually made it."""
+def _reason(exc: BaseException) -> str:
+    """Why a provider failed, short enough for one line."""
+    return " ".join(str(exc.__cause__ or exc).split())[:200]
+
+
+def _make_image(
+    plan: VideoPlan, i: int, assets: Path, provider: str
+) -> Tuple[Path, str, Optional[str]]:
+    """The scene's still, the provider that made it, and why it isn't the one asked for."""
     prompt = director.image_prompt(plan, i)
     scene = plan.scenes[i]
     try:
-        return visuals.generate_image(
-            prompt, scene.id, plan.aspect_ratio, assets, provider
-        ), provider
+        path = visuals.generate_image(prompt, scene.id, plan.aspect_ratio, assets, provider)
+        return path, provider, None
     except Exception as exc:  # noqa: BLE001
         if provider in ("pollinations", "placeholder"):
             raise
         log.warning("Scene %d: %s failed (%s); trying pollinations.", scene.id, provider, exc)
         path = visuals.generate_image(prompt, scene.id, plan.aspect_ratio, assets, "pollinations")
-        return path, "pollinations"
+        return path, "pollinations", _reason(exc)
 
 
 def _stamp(path: Path) -> Tuple[int, int]:
@@ -181,7 +189,12 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
         audios: List[SceneAudio] = [j.result() for j in audio_jobs]
         log.info("Voiceover ready for %d scenes", n)
         made = [j.result() for j in image_jobs]
-        images: List[Path] = [path for path, _ in made]
+        images: List[Path] = [path for path, _, _ in made]
+        stand_ins: List[Dict[str, Any]] = [
+            {"scene": s.id, "stage": "image", "wanted": img, "used": used, "reason": why}
+            for s, (_, used, why) in zip(plan.scenes, made)
+            if why is not None
+        ]
         log.info("Images ready for %d scenes", n)
 
     # 2. Timing comes from the voice.
@@ -214,6 +227,15 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                     motion[i] = job.result()
                 except Exception as exc:  # noqa: BLE001
                     log.warning("Scene %d animation failed (%s); using Ken Burns.", i + 1, exc)
+                    stand_ins.append(
+                        {
+                            "scene": plan.scenes[i].id,
+                            "stage": "motion",
+                            "wanted": animator,
+                            "used": "kenburns",
+                            "reason": _reason(exc),
+                        }
+                    )
 
     size = plan.resolution
     clips: List[Path] = []
@@ -283,6 +305,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
                 "fps": assemble.FPS,
                 "duration": total,
                 "providers": providers,
+                "stand_ins": stand_ins,
                 "loudness": loudness,
                 "cost": {k: v for k, v in spent.items() if k != "max_cost"},
                 "scenes": [
@@ -321,7 +344,7 @@ def render(plan: VideoPlan, folder: Path, opts: Options) -> Result:
         n,
         costs.format_line(spent),
     )
-    return Result(folder, plan, final, clean, timeline, total, providers, thumb, spent)
+    return Result(folder, plan, final, clean, timeline, total, providers, thumb, spent, stand_ins)
 
 
 def _make_thumbnail(plan: VideoPlan, image: Path, folder: Path, opts: Options) -> Optional[Path]:
