@@ -40,6 +40,7 @@ button:disabled { opacity: .5; cursor: default; }
 .scene button { width: 100%; margin-bottom: 8px; }
 summary { cursor: pointer; min-height: 32px; font-size: 14px; color: var(--soft); }
 video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; margin-bottom: 16px; }
+.look { max-width: 440px; margin-bottom: 16px; }
 .soft { color: var(--soft); font-size: 14px; }
 #job { position: fixed; inset: auto 0 0 0; background: var(--panel); border-top: 1px solid var(--line); }
 #job > div { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: flex; gap: 16px;
@@ -82,7 +83,7 @@ video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; m
 <script>
 const token = "__TOKEN__", maxPicture = __MAX_PICTURE__;
 const $ = id => document.getElementById(id);
-let shown = "", busy = false;
+let shown = "", busy = false, looks = [];
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -139,6 +140,14 @@ function sceneCard(v, s) {
       button("Draw this", () => act("reword",
         { slug: v.slug, scene: s.id, visual_prompt: words.value })))));
 }
+function lookPicker(v) {
+  const id = `look-${v.slug}`;
+  const pick = el("select", { id, disabled: busy, onchange: () =>
+    act("look", { slug: v.slug, look: pick.value }) },
+    ...looks.map(l => el("option", { value: l.name, textContent: l.label })));
+  pick.value = v.caption_look; pick.dataset.busy = "";
+  return el("div", { className: "look" }, el("label", { htmlFor: id, textContent: "Captions" }), pick);
+}
 function videoCard(v) {
   const unknown = v.unpriced.length ? " or more" : "";
   const price = ` (about ${money(v.video_cost)}${unknown})`;
@@ -150,6 +159,7 @@ function videoCard(v) {
       button((v.final ? "Make the video again" : "Make the video") + price,
         () => act("render", { slug: v.slug }), true)),
     v.final ? el("p", { className: "soft", textContent: "Finished scenes are reused, so a second run costs less than this." }) : null,
+    lookPicker(v),
     film ? el("video", { src: film, controls: true, preload: "metadata" }) : null,
     !v.final && v.sample ? el("p", { className: "soft", textContent: "This is the sample, not the whole video." }) : null,
     el("div", { className: "scenes" }, ...v.scenes.map(s => sceneCard(v, s))));
@@ -158,8 +168,8 @@ function editing() {
   const a = document.activeElement;
   return a && $("videos").contains(a) && a.tagName === "TEXTAREA";
 }
-function paint({ job, videos }) {
-  busy = job.running;
+function paint({ job, videos, looks: all }) {
+  busy = job.running; looks = all;
   $("job").hidden = !job.label;
   $("job-label").textContent = job.stopping ? "Stopping after the scenes in progress"
     : job.running ? job.label : job.failed ? job.label + ": failed"

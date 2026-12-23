@@ -16,6 +16,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture, scene 3
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --picture 3=photo.jpg   # yours
+    python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
@@ -40,7 +41,7 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import costs, own_picture, redo, script_check, storyboard
+from studio import captions, costs, own_picture, redo, script_check, storyboard
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.run import (
@@ -168,6 +169,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="auto = kling if keyed, else fal, else kenburns (local zoom/pan on stills)",
     )
     p.add_argument("--no-llm", action="store_true", help="skip the LLM art director")
+    p.add_argument(
+        "--caption-look",
+        default="",
+        choices=list(captions.LOOKS),
+        help="style of the burned-in captions (default: the video's own, else classic)",
+    )
+    p.add_argument(
+        "--recaption",
+        type=Path,
+        metavar="FOLDER",
+        help="burn the captions of a finished video again, e.g. with --caption-look, and stop",
+    )
     p.add_argument("--no-captions", action="store_true", help="do not burn captions into final.mp4")
     p.add_argument("--no-thumbnail", action="store_true", help="do not write thumbnail.jpg")
     p.add_argument("--cta", default="", help='call-to-action badge on the thumbnail, e.g. "New"')
@@ -226,6 +239,18 @@ def main(argv: list[str] | None = None) -> int:
             print(path)
         return 0
 
+    if args.recaption:
+        from studio import recaption
+
+        try:
+            films = recaption.recaption(args.recaption, args.caption_look)
+        except (MediaError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        for film in films:
+            print(f"New captions: {film}")
+        return 0
+
     if args.check:
         from studio import doctor
 
@@ -279,6 +304,9 @@ def main(argv: list[str] | None = None) -> int:
                     "(finished scenes are free; --fresh writes new prompts)"
                 )
         folder = args.out / plan.slug
+
+    if args.caption_look:
+        plan.caption_look = args.caption_look
 
     if args.review:
         print(script_check.format_review(plan))
