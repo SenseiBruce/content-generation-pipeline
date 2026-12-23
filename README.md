@@ -26,7 +26,11 @@ AI voiceover, AI visuals, motion and word-highlighted captions:
 
 ```bash
 python3 make_video.py --check                              # confirm ElevenLabs/Kling keys
+python3 make_video.py --ui                                 # do all of this in your browser
+python3 make_video.py my_script.txt --storyboard           # only the pictures, on one page
+python3 make_video.py my_script.txt --sample 1              # first scene only: a cheap test
 python3 make_video.py examples/sample_script.md            # vertical Short
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture for scene 3
 python3 make_video.py my_script.txt --aspect 16:9 --animate fal
 ```
 
@@ -118,7 +122,8 @@ content-generation-pipeline/
 
 ```bash
 # FFmpeg (required for video stitching)
-brew install ffmpeg   # macOS
+brew install ffmpeg        # macOS
+brew install ffmpeg-full   # macOS, for make_video.py captions (plain ffmpeg has no libass)
 # sudo apt-get install -y ffmpeg   # Debian/Ubuntu
 
 # Python 3.11+

@@ -84,6 +84,10 @@ prompts and SFX; the new scenes get their own pictures from the art director.
 
 ### Setup for ElevenLabs + Kling
 
+0. On a Mac, `brew install ffmpeg-full`. Homebrew's plain `ffmpeg` is built
+   without libass, so it can't burn captions. `ffmpeg-full` is found by itself;
+   `FFMPEG_BIN` points at any other build. A render without it stops before any
+   paid call (`--no-captions` skips the need).
 1. `cp .env.template .env`, then fill in `ELEVENLABS_API_KEY`, `KLING_API_KEY`
    (or `KLING_ACCESS_KEY` + `KLING_SECRET_KEY`) and `OPENROUTER_API_KEY`.
 2. `python3 make_video.py --check`. It makes one free call per service, lists
@@ -94,6 +98,82 @@ With those keys set, `auto` picks ElevenLabs for the voice and Kling for both
 the stills and the motion. Kling clips are requested at the scene's length
 (3–15s on Kling 3.0) with Kling's own audio off, because the voice comes from
 ElevenLabs and SFX are added by hand.
+
+When something goes wrong at Kling:
+
+* **Too many tasks at once** (each plan has a limit): new scenes wait for a free
+  slot, up to `KLING_BUSY_WAIT` seconds (600).
+* **The connection drops, the render is stopped, or a task takes too long:** the
+  task id is kept next to the scene's file (`assets/*.task`), and rendering
+  again with `--from-plan data/videos/<slug>/plan.json` collects the result
+  instead of paying for a new one.
+* **No credit, a bad key or a refused prompt:** the scene falls back at once to
+  a free picture or Ken Burns move. The end of the run lists every scene that
+  got a stand-in and why (also `stand_ins` in `timeline.json`); `--from-plan`
+  retries only those.
+
+### Running the same script twice
+
+The second run uses the plan the first one saved, with any edits you made to it,
+so finished scenes are free. (The art director words its prompts a little
+differently each time; a new plan would mean paying for every picture again.)
+`--fresh` writes a new plan on purpose. Changing the script, title, `--aspect`
+or `--split-long`, or adding an `OPENROUTER_API_KEY`, also makes a new one.
+Empty a scene's `visual_prompt` in `plan.json` to have just that one rewritten.
+
+### Trying one scene first
+
+```bash
+python3 make_video.py my_script.txt --sample 1
+```
+
+Renders only the first scene (or the first N) with the real voice, picture and
+motion, captions included, into `data/videos/<slug>/sample/`. The whole plan is
+saved next to it, so when the look and the voice are right, the command it prints
+(`--from-plan .../plan.json`) makes the full video and reuses what the sample
+already paid for. `--max-cost` applies to the sample's own cost.
+
+### In the browser
+
+```bash
+python3 make_video.py --ui
+```
+
+Opens a page where you paste a script and draw its pictures, try another picture
+for a scene or say what it should show, make a sample of the first scene, and
+then make the whole video, with its price on the button. It runs the same
+commands as below, one at a time, with the keys and settings from `.env`
+(`STUDIO_MAX_COST` included), so you can switch between the page and the
+terminal. Stop lets the scenes in progress finish, keeps them, and starts no
+more. The page is only reachable from this computer. `--port` changes its port.
+
+### Seeing the pictures first
+
+```bash
+python3 make_video.py my_script.txt --storyboard
+```
+
+Makes one picture per scene, no voice and no motion, and writes
+`storyboard.html`: each picture next to its narration. Motion is most of what a
+video costs, so this is the time to fix a picture. Add `--redo 3` for another
+take of scene 3, or edit its `visual_prompt` in `plan.json`. The render then
+reuses every picture you kept. `--max-cost` applies to the pictures only.
+
+### Making one scene again
+
+```bash
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 2,5 --redo-part voice
+```
+
+Gives scene 3 a new picture and clip and reuses everything else, so you pay for
+that scene only. `--redo-part` is `picture` (the default), `motion`, `voice` or
+`all`. To change what the scene shows, edit its `visual_prompt` in `plan.json`
+and render with `--from-plan`; no `--redo` is needed for that.
+
+The old take moves to `assets/old/<n>/`. If the new one is worse, copy those
+files back into `assets/` and render with `--from-plan` again. If the provider
+fails, the old take is put back by itself.
 
 ### Running it
 
