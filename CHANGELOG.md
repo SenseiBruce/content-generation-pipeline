@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Your own picture for any scene: `make_video.py --from-plan <plan.json> --picture 3=photo.jpg`, or "Use my own picture" on a scene in the `--ui` page. It costs $0 in every price and limit, is turned upright and fitted to the video's shape, is kept in the video's folder across renders and `--fresh`, and gets a new motion clip when it changes. `--remove-picture 3` goes back to the AI picture. The page can also show a new script's scenes before any picture is drawn. See `docs/script-to-video.md`, "Using your own picture".
 - `make_video.py --ui` opens the studio in your browser: paste a script, see every picture, try another or say what it should show, sample the first scene, then make the video with its price on the button. Local only, no new dependencies. Stopping a render (also with Ctrl-C in the terminal) no longer starts the scenes still waiting, which used to be paid for anyway.
 - Smoother ElevenLabs narration: each scene is voiced with the lines before and after it as context, so the tone carries on across scenes instead of starting over at every cut. Also, a video folder that was moved keeps using its finished voice files.
 - `make_video.py my_script.txt --storyboard` makes only the pictures and shows them on one page (`storyboard.html`) next to the narration, so a bad picture is caught before paying for motion. `--redo 3` with it tries scene 3 again, and the full render reuses every picture kept.

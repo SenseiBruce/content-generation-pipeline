@@ -25,17 +25,18 @@ import webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
-from studio import redo, run
-from studio.models import VideoPlan, slugify
+from studio import own_picture, redo, run
+from studio.models import Scene, VideoPlan, slugify
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = Path(__file__).with_name("ui.html")
 ASPECTS = ("9:16", "16:9", "1:1")
 SERVED = {".png", ".jpg", ".jpeg", ".mp4"}
 MAX_BODY = 1_000_000
+MAX_PICTURE = 40_000_000  # an uploaded photo; everything else stays under MAX_BODY
 
 
 class Problem(Exception):
@@ -129,7 +130,7 @@ class Studio:
         except (OSError, ValueError):
             used = {}  # nothing made yet
         pictures = {
-            s.id: self.url(folder / "assets" / (used.get(s.id, {}).get("image") or "-"))
+            s.id: self.url(folder / "assets" / _picture_name(s, used.get(s.id, {})))
             for s in plan.scenes
         }
         estimate = run.estimate_cost(plan, _options())
@@ -150,6 +151,7 @@ class Studio:
                     "narration": s.narration,
                     "visual_prompt": s.visual_prompt,
                     "image": pictures[s.id],
+                    "own": bool(s.own_picture),
                 }
                 for s in plan.scenes
             ],
@@ -176,17 +178,20 @@ class Studio:
             self.job.stop()
         elif action == "draw":
             self.draw(body)
-        elif action in ("redo", "reword", "sample", "render"):
+        elif action in ("redo", "reword", "ai_picture", "pictures", "sample", "render"):
             folder = self.folder(str(body.get("slug", "")))
             plan = ["--from-plan", str(folder / "plan.json")]
             if action == "sample":
                 self.job.start("Making a sample of the first scene", [*plan, "--sample", "1"])
             elif action == "render":
                 self.job.start("Making the video", plan)
+            elif action == "pictures":
+                self.job.start("Drawing the missing pictures", [*plan, "--storyboard"])
             else:
                 scene = _whole(body.get("scene"))
-                if action == "reword":
-                    self.reword(folder, scene, str(body.get("visual_prompt", "")))
+                if action in ("reword", "ai_picture"):
+                    prompt = str(body.get("visual_prompt", "")) if action == "reword" else None
+                    self.use_ai_picture(folder, scene, prompt)
                     self.job.start(f"Drawing scene {scene}", [*plan, "--storyboard"])
                 else:
                     self.job.start(
@@ -210,23 +215,51 @@ class Studio:
         scripts.mkdir(parents=True, exist_ok=True)
         saved = scripts / f"{slugify(title or script[:60])}.txt"
         saved.write_text(script + "\n", encoding="utf-8")
-        args = [str(saved), "--storyboard", "--aspect", aspect, "--out", str(self.out)]
+        only_plan = body.get("plan_only") is True
+        what = "--plan-only" if only_plan else "--storyboard"
+        args = [str(saved), what, "--aspect", aspect, "--out", str(self.out)]
         if title:
             args.append(f"--title={title}")
-        self.job.start("Drawing the pictures", args)
+        self.job.start("Laying out the scenes" if only_plan else "Drawing the pictures", args)
 
-    def reword(self, folder: Path, scene: int, prompt: str) -> None:
-        prompt = " ".join(prompt.split())
-        if not prompt:
-            raise Problem("Say what the picture should show.")
+    def plan_to_edit(self, folder: Path, scene: int) -> Tuple[VideoPlan, Scene]:
         if self.job.running():
             raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
         plan = VideoPlan.model_validate_json((folder / "plan.json").read_text("utf-8"))
         match = [s for s in plan.scenes if s.id == scene]
         if not match:
             raise Problem("There is no such scene.", 404)
-        match[0].visual_prompt = prompt
+        return plan, match[0]
+
+    def use_ai_picture(self, folder: Path, scene: int, prompt: Optional[str] = None) -> None:
+        """An AI picture for a scene, with a new description if one is given."""
+        words = None if prompt is None else " ".join(prompt.split())
+        if words == "":
+            raise Problem("Say what the picture should show.")
+        plan, chosen = self.plan_to_edit(folder, scene)
+        chosen.own_picture = ""
+        chosen.visual_prompt = words or chosen.visual_prompt
         run.save_plan(plan, folder)
+
+    def upload(self, where: str, data: bytes) -> None:
+        """Use an uploaded picture for ``<video>/<scene>``. Nothing is drawn or paid for."""
+        slug, _, scene = where.partition("/")
+        folder = self.folder(slug)
+        plan, chosen = self.plan_to_edit(folder, _whole(int(scene) if scene.isdecimal() else None))
+        try:
+            own_picture.attach(plan, chosen.id, data, folder / "assets")
+        except own_picture.PictureError as exc:
+            text = str(exc)
+            raise Problem(text[0].upper() + text[1:] + ".") from exc
+        run.save_plan(plan, folder)
+
+
+def _picture_name(scene: Scene, used: Dict[str, str]) -> str:
+    """The file a scene shows now: yours, else the last one drawn, else none ("-")."""
+    if scene.own_picture:
+        return Path(scene.own_picture).name
+    drawn = used.get("image") or "-"
+    return "-" if drawn.startswith(own_picture.PREFIX) else drawn
 
 
 def _options() -> run.Options:
@@ -277,6 +310,7 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
             path = urlsplit(self.path).path
             if path == "/":
                 page = PAGE.read_text(encoding="utf-8").replace("__TOKEN__", token)
+                page = page.replace("__MAX_PICTURE__", str(MAX_PICTURE))
                 self.send_body(page.encode("utf-8"), "text/html; charset=utf-8")
             elif path == "/api/state":
                 self.check_token()
@@ -288,12 +322,20 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
 
         def post(self) -> None:
             length = self.headers.get("Content-Length", "")
+            path = urlsplit(self.path).path
+            if path.startswith("/api/picture/"):
+                self.check_token()  # before a large body is read
+                if not length.isdigit() or int(length) > MAX_PICTURE:
+                    raise Problem(f"That picture is too big (over {MAX_PICTURE // 10**6} MB).", 413)
+                where = unquote(path[len("/api/picture/") :])
+                studio.upload(where, self.rfile.read(int(length)))
+                self.send_json({"job": studio.job.state()})
+                return
             if not length.isdigit() or int(length) > MAX_BODY:
                 self.close_connection = True
                 raise Problem("That is too long.", 413)
             raw = self.rfile.read(int(length))
             self.check_token()
-            path = urlsplit(self.path).path
             if not path.startswith("/api/"):
                 raise Problem("Not found", 404)
             try:

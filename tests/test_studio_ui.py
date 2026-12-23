@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from studio import run, ui
 from studio.models import Scene, VideoPlan
@@ -33,7 +34,9 @@ def site(tmp_path: Path, monkeypatch):
     handler = ui.make_handler(studio, TOKEN)
 
     def ask(method, path, body=None, host="127.0.0.1:8765", token=TOKEN, extra=()):
-        data = b"" if body is None else json.dumps(body).encode()
+        data = (
+            b"" if body is None else body if isinstance(body, bytes) else json.dumps(body).encode()
+        )
         lines = [f"{method} {path} HTTP/1.1", f"Host: {host}", "Connection: close"]
         lines += [f"X-Studio-Token: {token}", f"Content-Length: {len(data)}", *extra]
         sock = FakeSocket("\r\n".join(lines).encode() + b"\r\n\r\n" + data)
@@ -148,6 +151,87 @@ def test_rewording_changes_only_that_prompt(site):
 def test_bad_requests_start_nothing(site, path, body, status):
     ask, started, _ = site
     assert ask("POST", f"/api/{path}", body)[0] == status and started == []
+
+
+def _photo(colour="red") -> bytes:
+    out = BytesIO()
+    Image.new("RGB", (90, 160), colour).save(out, "PNG")
+    return out.getvalue()
+
+
+def _scene(ask):
+    return json.loads(ask("GET", "/api/state")[2])["videos"][0]["scenes"][0]
+
+
+def test_your_own_picture_can_be_added_and_taken_off(site, monkeypatch):
+    ask, started, folder = site
+    monkeypatch.setenv("STUDIO_IMAGES", "openai")
+    assert not _scene(ask)["own"]
+    assert ask("POST", "/api/picture/gold/1", _photo())[0] == 200
+    scene = _scene(ask)
+    assert scene["own"] and "/assets/own_01_" in scene["image"]
+    assert started == []  # nothing is drawn, so nothing is paid for
+    assert ask("GET", scene["image"])[0] == 200
+    assert ask("POST", "/api/ai_picture", {"slug": "gold", "scene": 1})[0] == 200
+    assert not _scene(ask)["own"] and started[-1][1][-1] == "--storyboard"
+
+
+def test_your_own_picture_is_not_in_the_price(site, monkeypatch):
+    ask, _, folder = site
+    monkeypatch.setenv("STUDIO_IMAGES", "openai")
+    monkeypatch.setenv("STUDIO_TTS", "silent")
+    monkeypatch.setenv("STUDIO_ANIMATE", "kenburns")
+    (folder / "storyboard.json").unlink()
+    price = lambda: json.loads(ask("GET", "/api/state")[2])["videos"][0]["video_cost"]  # noqa: E731
+    assert price() == 0.06
+    ask("POST", "/api/picture/gold/1", _photo())
+    assert price() == 0
+
+
+def test_describing_a_picture_goes_back_to_ai(site):
+    ask, _, _ = site
+    ask("POST", "/api/picture/gold/1", _photo())
+    ask("POST", "/api/reword", {"slug": "gold", "scene": 1, "visual_prompt": "a gold bar"})
+    assert not _scene(ask)["own"]
+
+
+def test_uploads_are_as_guarded_as_the_rest(site, monkeypatch):
+    ask, started, folder = site
+    before = (folder / "plan.json").read_text()
+    url = "/api/picture/gold/1"
+    assert ask("POST", url, _photo(), token="wrong")[0] == 403
+    assert ask("POST", url, _photo(), host="evil.example")[0] == 403
+    for path in ("..%2Fgold/1", "%2e%2e/1", "gold/9", "gold/x", "gold/-1", "gold", "gold/1/2"):
+        assert ask("POST", f"/api/picture/{path}", _photo())[0] == 404
+    status, _, body = ask("POST", url, b"%PDF-1.7")
+    assert status == 400 and "not a picture" in json.loads(body)["error"]
+    monkeypatch.setattr(ui.Job, "running", lambda self: True)
+    assert ask("POST", url, _photo())[0] == 409
+    assert (folder / "plan.json").read_text() == before and started == []
+
+
+def test_only_uploads_may_be_large_and_only_with_the_token(site):
+    ask, _, _ = site
+    assert ask("POST", "/api/render", b" " * (ui.MAX_BODY + 1))[0] == 413
+    big = b"x" * (ui.MAX_BODY + 1)
+    assert ask("POST", "/api/picture/gold/1", big)[0] == 400  # read, but not a picture
+    assert ask("POST", "/api/picture/gold/1", big, token="wrong")[0] == 403
+
+
+def test_an_upload_over_the_limit_is_refused(site, monkeypatch):
+    ask, _, _ = site
+    monkeypatch.setattr(ui, "MAX_PICTURE", 100)
+    status, _, body = ask("POST", "/api/picture/gold/1", _photo())
+    assert status == 413 and "too big" in json.loads(body)["error"]
+
+
+def test_scenes_can_be_laid_out_before_any_picture_is_drawn(site):
+    ask, started, folder = site
+    draw = {"script": "Gold rose.", "title": "", "aspect": "9:16", "plan_only": True}
+    assert ask("POST", "/api/draw", draw)[0] == 200
+    assert "--plan-only" in started[-1][1] and "--storyboard" not in started[-1][1]
+    assert ask("POST", "/api/pictures", {"slug": "gold"})[0] == 200
+    assert started[-1][1] == ["--from-plan", str(folder / "plan.json"), "--storyboard"]
 
 
 def test_stopping_does_not_start_waiting_scenes():

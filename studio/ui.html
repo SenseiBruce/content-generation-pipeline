@@ -37,7 +37,7 @@ button:disabled { opacity: .5; cursor: default; }
 .scene p { margin: 0 0 8px; }
 .scene .body { padding-top: 8px; }
 .scene textarea { font-size: 14px; min-height: 96px; margin: 8px 0; }
-.scene button { width: 100%; }
+.scene button { width: 100%; margin-bottom: 8px; }
 summary { cursor: pointer; min-height: 32px; font-size: 14px; color: var(--soft); }
 video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; margin-bottom: 16px; }
 .soft { color: var(--soft); font-size: 14px; }
@@ -65,6 +65,7 @@ video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; m
         <div><label for="aspect">Shape</label><select id="aspect">
           <option value="9:16">Vertical, 9:16</option><option value="16:9">Wide, 16:9</option>
           <option value="1:1">Square, 1:1</option></select></div>
+        <button type="button" id="lay-out" data-busy>Show the scenes first</button>
         <button class="main" data-busy>Draw the pictures</button>
       </div>
       <p id="error" class="bad" role="alert"></p>
@@ -79,7 +80,7 @@ video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; m
   <pre id="log" hidden></pre>
 </div>
 <script>
-const token = "__TOKEN__";
+const token = "__TOKEN__", maxPicture = __MAX_PICTURE__;
 const $ = id => document.getElementById(id);
 let shown = "", busy = false;
 
@@ -90,7 +91,8 @@ function el(tag, props = {}, ...children) {
 }
 async function call(path, body) {
   const options = { headers: { "X-Studio-Token": token } };
-  if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
+  if (body) Object.assign(options,
+    { method: "POST", body: body instanceof Blob ? body : JSON.stringify(body) });
   const reply = await fetch("/api/" + path, options);
   const data = await reply.json();
   if (!reply.ok) throw new Error(data.error);
@@ -99,12 +101,26 @@ async function call(path, body) {
 async function act(path, body = {}) {
   $("error").textContent = "";
   try { await call(path, body); await refresh(); return true; }
-  catch (e) { $("error").textContent = e.message; $("error").scrollIntoView({ block: "center" }); }
+  catch (e) { fail(e.message); }
+}
+function fail(message) {
+  $("error").textContent = message; $("error").scrollIntoView({ block: "center" });
 }
 const money = n => "$" + n.toFixed(2);
 function button(text, onclick, main) {
   const b = el("button", { type: "button", textContent: text, onclick, disabled: busy });
   b.dataset.busy = ""; if (main) b.className = "main"; return b;
+}
+function ownPicture(v, s) {
+  const file = el("input", { type: "file", accept: "image/*", hidden: true });
+  file.onchange = () => {
+    if (!file.files.length) return;
+    if (file.files[0].size > maxPicture)
+      return fail(`That picture is too big (over ${maxPicture / 1e6} MB).`);
+    act(`picture/${v.slug}/${s.id}`, file.files[0]);
+  };
+  return [file, button(s.own ? "Use another file" : "Use my own picture",
+    () => file.click())];
 }
 function sceneCard(v, s) {
   const ratio = v.aspect.replace(":", " / ");
@@ -116,7 +132,9 @@ function sceneCard(v, s) {
   const label = el("label", { htmlFor: id, textContent: "What the picture shows" });
   return el("div", { className: "scene" }, picture, el("div", { className: "body" },
     el("h3", { textContent: "Scene " + s.id }), el("p", { textContent: s.narration }),
-    s.image ? button("Try another", () => act("redo", { slug: v.slug, scene: s.id })) : null,
+    s.own ? button("Use an AI picture", () => act("ai_picture", { slug: v.slug, scene: s.id }))
+      : s.image ? button("Try another", () => act("redo", { slug: v.slug, scene: s.id })) : null,
+    ...ownPicture(v, s),
     el("details", {}, el("summary", { textContent: "Change the picture" }), label, words,
       button("Draw this", () => act("reword",
         { slug: v.slug, scene: s.id, visual_prompt: words.value })))));
@@ -127,6 +145,7 @@ function videoCard(v) {
   const film = v.final || v.sample;
   return el("div", { className: "video" },
     el("div", { className: "head" }, el("h2", { textContent: v.title }),
+      v.drawn ? null : button("Draw the missing pictures", () => act("pictures", { slug: v.slug })),
       button("Sample scene 1", () => act("sample", { slug: v.slug })),
       button((v.final ? "Make the video again" : "Make the video") + price,
         () => act("render", { slug: v.slug }), true)),
@@ -166,10 +185,10 @@ async function loop() {
     ? "The studio is closed. Start it again in the terminal, then reload." : e.message; $("error").dataset.lost = "1"; }
   setTimeout(loop, 1500);
 }
-$("new").onsubmit = async e => {
-  e.preventDefault();
-  await act("draw", { script: $("script").value, title: $("title").value, aspect: $("aspect").value });
-};
+const draw = planOnly => act("draw", { script: $("script").value, title: $("title").value,
+  aspect: $("aspect").value, plan_only: planOnly });
+$("new").onsubmit = async e => { e.preventDefault(); await draw(false); };
+$("lay-out").onclick = () => draw(true);
 $("stop").onclick = () => act("stop");
 $("log-toggle").onclick = () => {
   $("log").hidden = !$("log").hidden;

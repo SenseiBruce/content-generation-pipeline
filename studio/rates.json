@@ -9,6 +9,7 @@
     "openai": {"unit": "minute", "price": 0.015, "note": "gpt-4o-mini-tts; OpenAI bills audio tokens, this per-minute figure is a widely reported estimate"}
   },
   "images": {
+    "own": {"unit": "image", "price": 0.0, "note": "a picture you supplied"},
     "pollinations": {"unit": "image", "price": 0.0, "note": "free"},
     "placeholder": {"unit": "image", "price": 0.0},
     "runware": {"unit": "image", "price": 0.006, "note": "FLUX.1 dev; Runware's example runs cost $0.004 to $0.008"},

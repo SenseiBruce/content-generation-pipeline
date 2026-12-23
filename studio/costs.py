@@ -246,7 +246,8 @@ def estimate(
         seconds = scene_seconds(scene.narration)
         chars = len(scene.narration)
         items.append(voice_item(providers["tts"], scene.id, chars, seconds, rates))
-        items.append(image_item(providers["images"], scene.id, plan.aspect_ratio, rates))
+        images = "own" if scene.own_picture else providers["images"]
+        items.append(image_item(images, scene.id, plan.aspect_ratio, rates))
         if providers.get("animate", "kenburns") != "kenburns":
             items.append(motion_item(providers["animate"], scene.id, seconds, rates))
     return items

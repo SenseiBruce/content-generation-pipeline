@@ -37,6 +37,8 @@ class Scene(BaseModel):
     motion_prompt: str = ""
     on_screen_text: str = ""
     sfx: List[str] = Field(default_factory=list)
+    # A picture you supplied: its file name in the assets folder. Empty = AI picture.
+    own_picture: str = ""
 
     @field_validator("narration")
     @classmethod

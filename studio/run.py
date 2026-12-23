@@ -31,6 +31,7 @@ from studio import (
     costs,
     director,
     export,
+    own_picture,
     script_check,
     thumbnail,
     visuals,
@@ -118,17 +119,21 @@ def plan_for_script(
     key = short_hash(script_text.strip(), title, aspect_ratio, directed, split_long)
     parsed = parse_script(script_text, title=title, aspect_ratio=aspect_ratio)
     saved = out_root / parsed.slug / "plan.json"
-    if not fresh and saved.exists():
+    old: Optional[VideoPlan] = None
+    if saved.exists():
         try:
             old = VideoPlan.model_validate_json(saved.read_text(encoding="utf-8"))
         except ValueError as exc:
-            raise PlanError(
-                f"{saved} can't be read ({str(exc).splitlines()[0]}). "
-                "Fix it, or use --fresh to write a new plan"
-            ) from exc
-        if old.script_key == key:
+            if not fresh:
+                raise PlanError(
+                    f"{saved} can't be read ({str(exc).splitlines()[0]}). "
+                    "Fix it, or use --fresh to write a new plan"
+                ) from exc
+        if old and old.script_key == key and not fresh:
             return old, True
     plan = plan_from_script(script_text, title, aspect_ratio, use_llm, split_long)
+    for scene in own_picture.carry_over(old, plan) if old else []:
+        log.warning("Your own picture for old scene %d isn't in the new plan; add it again.", scene)
     return plan.model_copy(update={"script_key": key}), False
 
 
@@ -182,6 +187,8 @@ def _make_image(
     """The scene's still, the provider that made it, and why it isn't the one asked for."""
     prompt = director.image_prompt(plan, i)
     scene = plan.scenes[i]
+    if scene.own_picture:
+        return own_picture.path(scene, assets), "own", None
     try:
         path = visuals.generate_image(prompt, scene.id, plan.aspect_ratio, assets, provider)
         return path, provider, None
@@ -229,6 +236,7 @@ def render(
     started = time.monotonic()
     assets = assets_dir or folder / "assets"
     work = folder / "work"
+    own_picture.check(plan, assets)
     assets.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
     save_plan(plan, folder)
