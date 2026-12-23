@@ -248,6 +248,7 @@ def render(
     log.info("Estimated cost from scratch: $%.2f", planned["full_render"])
     costs.check_budget(planned, max_cost)
     # Captions are burned in last; find out now, not after paying for every scene.
+    captions.pick_look(plan.caption_look)
     if opts.captions and not can_burn_captions():
         raise MediaError(NO_CAPTIONS_HELP)
     # A file that is still here, unchanged, afterwards was reused from the cache. One the
@@ -350,7 +351,7 @@ def render(
         (starts[i], starts[i] + lengths[i], s.on_screen_text) for i, s in enumerate(plan.scenes)
     ]
     ass_path, srt_path = folder / "captions.ass", folder / "captions.srt"
-    captions.write_captions(words, size, titles, ass_path, srt_path)
+    captions.write_captions(words, size, titles, ass_path, srt_path, plan.caption_look)
     final = folder / "final.mp4"
     if opts.captions:
         assemble.burn_captions(clean, ass_path, final)

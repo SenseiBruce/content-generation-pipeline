@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional
 from urllib.parse import quote, unquote, urlsplit
 
-from studio import redo, run
+from studio import captions, redo, run
 from studio.models import VideoPlan, slugify
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,6 +142,7 @@ class Studio:
             "video_cost": round(estimate["full_render"] - (images if drawn else 0.0), 2),
             "unpriced": estimate["unpriced"],
             "drawn": drawn,
+            "caption_look": captions.pick_look(plan.caption_look).name,
             "final": self.url(folder / "final.mp4"),
             "sample": self.url(folder / "sample" / "final.mp4"),
             "scenes": [
@@ -176,6 +177,8 @@ class Studio:
             self.job.stop()
         elif action == "draw":
             self.draw(body)
+        elif action == "look":
+            self.look(self.folder(str(body.get("slug", ""))), str(body.get("look", "")))
         elif action in ("redo", "reword", "sample", "render"):
             folder = self.folder(str(body.get("slug", "")))
             plan = ["--from-plan", str(folder / "plan.json")]
@@ -214,6 +217,20 @@ class Studio:
         if title:
             args.append(f"--title={title}")
         self.job.start("Drawing the pictures", args)
+
+    def look(self, folder: Path, look: str) -> None:
+        """Remember a caption look; a finished video gets it now, which costs nothing."""
+        if look not in captions.LOOKS:
+            raise Problem("There is no such caption look.")
+        if any((folder / film).is_file() for film in ("final.mp4", "sample/final.mp4")):
+            args = ["--recaption", str(folder), "--caption-look", look]
+            self.job.start("Changing the captions", args)
+            return
+        if self.job.running():
+            raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
+        plan = VideoPlan.model_validate_json((folder / "plan.json").read_text("utf-8"))
+        plan.caption_look = look
+        run.save_plan(plan, folder)
 
     def reword(self, folder: Path, scene: int, prompt: str) -> None:
         prompt = " ".join(prompt.split())
@@ -261,7 +278,10 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
             except Problem as exc:
                 self.close_connection = True  # the body may not have been read
                 self.send_json({"error": str(exc)}, exc.status)
-            except ValueError as exc:  # a wrong setting in .env, such as an unknown provider
+            except (
+                ValueError,
+                captions.LookError,
+            ) as exc:  # a wrong setting in .env, such as an unknown provider
                 self.close_connection = True
                 self.send_json({"error": str(exc)}, 500)
             except (BrokenPipeError, ConnectionResetError):
@@ -280,7 +300,9 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
                 self.send_body(page.encode("utf-8"), "text/html; charset=utf-8")
             elif path == "/api/state":
                 self.check_token()
-                self.send_json({"job": studio.job.state(), "videos": studio.videos()})
+                looks = [{"name": k.name, "label": k.label} for k in captions.LOOKS.values()]
+                state = {"job": studio.job.state(), "videos": studio.videos(), "looks": looks}
+                self.send_json(state)
             elif path.startswith("/files/"):
                 self.send_file(studio.file(unquote(path[len("/files/") :])))
             else:

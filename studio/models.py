@@ -57,6 +57,8 @@ class VideoPlan(BaseModel):
     scenes: List[Scene] = Field(min_length=1)
     # Which script and options this plan was made from; lets a second run reuse it.
     script_key: str = ""
+    # A name from captions.LOOKS. Empty = STUDIO_CAPTION_LOOK, else today's default.
+    caption_look: str = ""
 
     @property
     def slug(self) -> str:

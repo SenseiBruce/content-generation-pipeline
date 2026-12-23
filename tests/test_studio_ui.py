@@ -150,6 +150,24 @@ def test_bad_requests_start_nothing(site, path, body, status):
     assert ask("POST", f"/api/{path}", body)[0] == status and started == []
 
 
+def test_choosing_a_caption_look(site):
+    ask, started, folder = site
+    state = json.loads(ask("GET", "/api/state")[2])
+    assert state["videos"][0]["caption_look"] == "classic"
+    assert "boxed" in [look["name"] for look in state["looks"]]
+    # Nothing made yet: the choice is only remembered.
+    body = {"slug": "gold", "look": "boxed"}
+    assert ask("POST", "/api/look", body)[0] == 200 and started == []
+    assert json.loads(ask("GET", "/api/state")[2])["videos"][0]["caption_look"] == "boxed"
+    # A finished video gets it at once.
+    (folder / "final.mp4").write_bytes(b"x")
+    ask("POST", "/api/look", {"slug": "gold", "look": "calm"})
+    assert started[-1][1] == ["--recaption", str(folder), "--caption-look", "calm"]
+    assert ask("POST", "/api/look", {"slug": "gold", "look": "--check"})[0] == 400
+    assert ask("POST", "/api/look", {"slug": "../gold", "look": "calm"})[0] == 404
+    assert len(started) == 1
+
+
 def test_stopping_does_not_start_waiting_scenes():
     import threading
 
