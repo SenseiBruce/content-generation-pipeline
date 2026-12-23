@@ -15,6 +15,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --storyboard       # only the pictures, on one page
     python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture, scene 3
+    python3 make_video.py --from-plan data/videos/<slug>/plan.json --picture 3=photo.jpg   # yours
     python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
@@ -40,7 +41,7 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import captions, costs, redo, script_check, storyboard
+from studio import captions, costs, own_picture, redo, script_check, storyboard
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.run import (
@@ -111,6 +112,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="picture",
         choices=sorted(redo.PARTS),
         help="what --redo makes again: picture (and its clip, the default), motion, voice or all",
+    )
+    p.add_argument(
+        "--picture",
+        action="append",
+        default=[],
+        metavar="SCENE=FILE",
+        help="use your own picture for a scene, free, e.g. 3=photo.jpg (repeat for more scenes)",
+    )
+    p.add_argument(
+        "--remove-picture",
+        default="",
+        metavar="SCENES",
+        help="go back to the AI picture for these scenes, e.g. 3 or 2,5",
     )
     p.add_argument(
         "--fresh",
@@ -298,6 +312,18 @@ def main(argv: list[str] | None = None) -> int:
         print(script_check.format_review(plan))
         return 0
 
+    if args.picture or args.remove_picture:
+        try:
+            plan = own_picture.apply(
+                plan,
+                args.picture,
+                args.remove_picture,
+                None if args.estimate else folder / "assets",
+            )
+        except own_picture.PictureError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+
     # Prompts emptied in plan.json are written again; the others are kept.
     plan = fill_prompts(plan, use_llm=opts.use_llm)
 
@@ -326,8 +352,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.redo:
         try:
             wanted = redo.parse_scenes(args.redo)
+            if args.redo_part == "picture":
+                own_picture.refuse_redo(plan, wanted)
             again = redo.set_aside(out, assets, wanted, args.redo_part)
-        except redo.RedoError as exc:
+        except (redo.RedoError, own_picture.PictureError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
@@ -350,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     except costs.BudgetExceeded as exc:
         print(f"Not rendered: {exc}", file=sys.stderr)
         return 3
-    except MediaError as exc:
+    except (MediaError, own_picture.PictureError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:

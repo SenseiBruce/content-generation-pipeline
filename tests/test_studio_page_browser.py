@@ -1,0 +1,156 @@
+"""The studio page in a real browser: every click a person makes to use their own picture.
+
+Needs Playwright and a browser, which only the ``browser`` job in CI installs; without
+Playwright these tests are skipped. ``STUDIO_TEST_BROWSER=chrome`` uses installed Chrome.
+The page runs the real commands, with stand-ins for everything a provider would make.
+"""
+
+import io
+import json
+import os
+import subprocess
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from studio import ui
+
+playwright = pytest.importorskip("playwright.sync_api")
+expect = playwright.expect
+pytestmark = pytest.mark.enable_socket  # only this computer: the page and its browser
+
+SCRIPT = """Title: Light Test
+Scene 1
+Voiceover: The light never sleeps.
+
+Scene 2
+Voiceover: Ships trust it with their lives.
+"""
+KEYS = ["OPENROUTER", "GEMINI", "KLING", "RUNWARE", "FAL", "OPENAI", "ELEVENLABS"]
+RED, BLUE = (220, 20, 20), (20, 20, 220)
+SLOW = 120_000  # a command that renders
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        started = p.chromium.launch(channel=os.getenv("STUDIO_TEST_BROWSER") or None)
+        yield started
+        started.close()
+
+
+@pytest.fixture
+def studio(tmp_path: Path, monkeypatch, browser):
+    """The page, open in the browser, and the folder its videos go to."""
+    for key in KEYS:  # empty, not unset: a .env on this computer must not fill them in
+        monkeypatch.setenv(f"{key}_KEY" if key == "FAL" else f"{key}_API_KEY", "")
+    monkeypatch.setenv("KLING_ACCESS_KEY", "")
+    monkeypatch.setenv("STUDIO_TTS", "silent")
+    monkeypatch.setenv("STUDIO_IMAGES", "placeholder")
+    monkeypatch.setenv("STUDIO_ANIMATE", "kenburns")
+    monkeypatch.setenv("STUDIO_KENBURNS_UPSCALE", "1")
+    out = tmp_path / "videos"
+    app = ui.Studio(out)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ui.make_handler(app, "t0ken"))
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    page = browser.new_page()
+    broken: list[str] = []
+    page.on("pageerror", lambda error: broken.append(str(error)))
+    page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
+    yield page, out / "light-test"
+    page.close()
+    if app.job.running():
+        app.job.stop()
+        app.job.process.wait(60)
+    server.shutdown()
+    server.server_close()
+    assert broken == []
+
+
+def photo(path: Path) -> Path:
+    """A phone photo stored on its side: upright, it is red on top and blue below."""
+    upright = Image.new("RGB", (450, 800), RED)
+    upright.paste(BLUE, (0, 400, 450, 800))
+    turned = Image.Exif()
+    turned[0x0112] = 6  # "turn me a quarter clockwise to view"
+    upright.rotate(90, expand=True).save(path, "JPEG", exif=turned)
+    return path
+
+
+def near(pixel, colour) -> bool:
+    return all(abs(a - b) < 60 for a, b in zip(pixel, colour))
+
+
+def is_the_photo(image: Image.Image) -> bool:
+    rgb = image.convert("RGB")
+    x = rgb.width // 2
+    top, bottom = rgb.getpixel((x, rgb.height // 5)), rgb.getpixel((x, rgb.height * 4 // 5))
+    return near(top, RED) and near(bottom, BLUE)
+
+
+def shown(page, scene) -> Image.Image:
+    """The picture the scene card has really loaded."""
+    picture = scene.locator("img")
+    picture.scroll_into_view_if_needed()
+    page.wait_for_function("i => i.complete && i.naturalWidth > 0", arg=picture.element_handle())
+    return Image.open(io.BytesIO(page.request.get(picture.evaluate("i => i.src")).body()))
+
+
+def choose(page, scene, button: str, file: Path) -> None:
+    with page.expect_file_chooser() as opened:
+        scene.get_by_role("button", name=button).click()
+    opened.value.set_files(file)
+
+
+def lay_out(page):
+    page.get_by_label("Script").fill(SCRIPT)
+    page.get_by_role("button", name="Show the scenes first").click()
+    scenes = page.locator(".scene")
+    expect(scenes).to_have_count(2, timeout=SLOW)
+    expect(page.locator("#job-label")).to_have_text("Laying out the scenes: done", timeout=SLOW)
+    return scenes
+
+
+def test_your_own_picture_from_the_button_to_the_video(studio, tmp_path):
+    page, folder = studio
+    scene = lay_out(page).first
+    expect(scene.get_by_text("No picture yet")).to_be_visible()
+
+    choose(page, scene, "Use my own picture", photo(tmp_path / "me.jpg"))
+    expect(scene.get_by_role("button", name="Use another file")).to_be_visible()
+    assert is_the_photo(shown(page, scene))
+
+    page.get_by_role("button", name="Sample scene 1").click()
+    expect(page.locator("video")).to_be_visible(timeout=SLOW)
+    expect(page.locator("#job-label")).to_have_text(
+        "Making a sample of the first scene: done", timeout=SLOW
+    )
+    frame = tmp_path / "frame.png"
+    clip = folder / "sample" / "clean.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-ss", "0.5", "-i", clip, "-frames:v", "1", frame], check=True
+    )
+    assert is_the_photo(Image.open(frame))
+
+    scene.get_by_role("button", name="Use an AI picture").click()
+    expect(scene.get_by_role("button", name="Use my own picture")).to_be_visible(timeout=SLOW)
+    expect(scene.get_by_role("button", name="Try another")).to_be_enabled(timeout=SLOW)
+    assert not is_the_photo(shown(page, scene))
+    plan = json.loads((folder / "plan.json").read_text())
+    assert plan["scenes"][0]["own_picture"] == ""
+    assert list((folder / "assets").glob("own_01_*.jpg")), "the picture itself is never deleted"
+
+
+def test_a_file_that_is_no_picture_is_refused_in_words(studio, tmp_path):
+    page, folder = studio
+    scene = lay_out(page).first
+    notes = tmp_path / "notes.jpg"
+    notes.write_text("not a picture")
+    choose(page, scene, "Use my own picture", notes)
+    expect(page.get_by_role("alert")).to_contain_text("not a picture")
+    expect(scene.get_by_role("button", name="Use my own picture")).to_be_visible()
+    assert not list(folder.glob("assets/own_*"))

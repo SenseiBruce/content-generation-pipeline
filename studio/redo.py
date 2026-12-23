@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List
 
+from studio import own_picture
+
 # What to make again -> the files set aside. A clip is made from the picture, so
 # a new picture always means a new clip.
 PARTS: Dict[str, tuple[str, ...]] = {
@@ -86,6 +88,8 @@ def set_aside(folder: Path, assets: Path, scenes: Iterable[int], part: str) -> R
                 "--from-plan (finished scenes are reused), then --redo"
             )
         found = [used[kind] for kind in PARTS[part] if used.get(kind)]
+        # A picture of yours can't be made again, so it is never set aside.
+        found = [n for n in found if not n.startswith(own_picture.PREFIX)]
         # Each voice file has its word timings beside it.
         found += [Path(n).with_suffix(".json").name for n in found if n == used.get("voice")]
         names[scene] = [n for n in found if (assets / n).exists()]

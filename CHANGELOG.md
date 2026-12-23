@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Your own picture for any scene: `make_video.py --from-plan <plan.json> --picture 3=photo.jpg`, or "Use my own picture" on a scene in the `--ui` page. It costs $0 in every price and limit, is turned upright and fitted to the video's shape, is kept in the video's folder across renders and `--fresh`, and gets a new motion clip when it changes. `--remove-picture 3` goes back to the AI picture. The page can also show a new script's scenes before any picture is drawn. See `docs/script-to-video.md`, "Using your own picture".
 - Caption looks: `make_video.py --caption-look` (or `STUDIO_CAPTION_LOOK`, or the "Captions" list in the `--ui` page) picks `classic` (today's, still the default), `boxed`, `punch`, `bright` or `calm`. `make_video.py --recaption <folder> --caption-look boxed` changes a finished video for free by burning captions onto `clean.mp4` again. See `docs/script-to-video.md`, "Caption looks".
 - `make_video.py --ui` opens the studio in your browser: paste a script, see every picture, try another or say what it should show, sample the first scene, then make the video with its price on the button. Local only, no new dependencies. Stopping a render (also with Ctrl-C in the terminal) no longer starts the scenes still waiting, which used to be paid for anyway.
 - Smoother ElevenLabs narration: each scene is voiced with the lines before and after it as context, so the tone carries on across scenes instead of starting over at every cut. Also, a video folder that was moved keeps using its finished voice files.

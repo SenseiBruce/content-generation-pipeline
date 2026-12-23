@@ -159,6 +159,32 @@ video costs, so this is the time to fix a picture. Add `--redo 3` for another
 take of scene 3, or edit its `visual_prompt` in `plan.json`. The render then
 reuses every picture you kept. `--max-cost` applies to the pictures only.
 
+### Using your own picture
+
+```bash
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --picture 3=~/Desktop/photo.jpg
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --remove-picture 3
+```
+
+Scene 3 shows your picture instead of an AI one, at $0 in every price and limit.
+Repeat `--picture` for more scenes. Both options carry on to the render; add
+`--storyboard` to stop at the pictures, or `--plan-only` to only change the plan.
+On the `--ui` page it is the "Use my own picture" button on each scene, and "Show
+the scenes first" lists the scenes of a new script before any picture is drawn.
+
+* JPEG, PNG, WebP, GIF, BMP, TIFF and AVIF work, up to 40 MB on the page. Export
+  an iPhone HEIC photo as JPEG first (Preview can).
+* Photos are turned upright. A shape close to the video's fills the frame; any
+  other is shown whole over a blurred copy of itself. See-through parts become white.
+* The video keeps its own copy in `assets/`, so your file can move or go, and so
+  can the video's folder. Copies are never deleted, not even by `--remove-picture`.
+* `--fresh` or an edited script keeps it for every scene whose words didn't change.
+* `--redo 3` refuses, because there is nothing to draw again. With
+  `--redo-part motion`, `voice` or `all` it works and leaves your picture alone.
+* With AI motion the scene still needs a clip, at the usual price, and a new one
+  when you change the picture. The picture is then sent to Kling or fal, and the
+  first scene's to Gemini for the thumbnail if `GEMINI_API_KEY` is set.
+
 ### Making one scene again
 
 ```bash

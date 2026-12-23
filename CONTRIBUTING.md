@@ -25,6 +25,14 @@ monkeypatch `pipeline.http_client.post` / `.get` with fixture payloads.
 See `tests/test_imager.py` and `tests/test_publisher.py` for the pattern to
 copy when adding a new agent test.
 
+The `--ui` page is also tested in a real browser (the `browser` job in CI).
+Without Playwright those tests are skipped. To run them with your own Chrome:
+
+```bash
+pip install playwright==1.63.0
+STUDIO_TEST_BROWSER=chrome pytest tests/test_studio_page_browser.py
+```
+
 ## CI gates (run the same commands locally)
 
 ```bash
