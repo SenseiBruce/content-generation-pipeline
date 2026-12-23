@@ -55,7 +55,7 @@ script.txt ─▶ parse ─▶ art direct ─▶ voice ─┐
 | Images | `studio/visuals.py`, `studio/kling.py` | first provider with a key: Kling → Runware → fal FLUX → OpenAI `gpt-image-1` → Gemini; else Pollinations (free) | placeholder |
 | Motion | `studio/visuals.py`, `studio/kling.py`, `studio/assemble.py` | Kling image-to-video if keyed, else fal (Wan 2.2) if keyed, else Ken Burns (local FFmpeg) | — |
 | Timing & assembly | `studio/assemble.py` | scene = narration + 0.35s; 0.4s crossfades kept in sync | hard cuts |
-| Captions | `studio/captions.py` | ASS, 3 words at a time, spoken word highlighted | SRT for editors |
+| Captions | `studio/captions.py` | ASS, 3 words at a time, spoken word highlighted; other looks with `--caption-look` | SRT for editors |
 | Orchestration & cache | `studio/run.py`, `make_video.py` | | |
 
 Build order followed: models → parser → director → voice → visuals → assembly
@@ -194,6 +194,36 @@ Output in `data/videos/<slug>/`:
 * `timeline.json`: each scene's start/end, plus `sfx_cues` from the script's SFX lines
 * `timeline.fcpxml`, `timeline.edl`, `sfx_markers.edl`: the same timeline for an editor (see below)
 * `plan.json`: the editable plan; re-running regenerates only changed scenes
+
+### Caption looks
+
+```bash
+python3 make_video.py my_script.txt --caption-look boxed
+python3 make_video.py --recaption data/videos/<slug> --caption-look punch
+```
+
+| Look | What it looks like | Words at a time (vertical / other) |
+|---|---|---|
+| `classic` (default) | capitals in vertical videos, black outline, spoken word yellow | 3 / 6 |
+| `boxed` | normal letters in one dark box, spoken word yellow | 4 / 7 |
+| `punch` | one big white word in the middle of the frame | 1 / 1 |
+| `bright` | capitals, a little higher up, spoken word larger and green | 2 / 4 |
+| `calm` | small plain white subtitles near the bottom | 6 / 10 |
+
+`--recaption` changes a finished video (and its sample) by burning captions onto
+`clean.mp4` again. It makes no voice, picture or motion, so it is free. If it
+fails, the video stays as it was. The look is saved in `plan.json`, so later
+renders keep it; a new plan starts from the default again. On the `--ui` page it
+is the "Captions" list on each video. `captions.srt` has no look and stays the same.
+
+| Variable | Purpose |
+|---|---|
+| `STUDIO_CAPTION_LOOK` | look for videos that don't have their own |
+| `STUDIO_CAPTION_FONT`, `STUDIO_CAPTION_WORDS` | font and words at a time, in place of any look's own |
+
+Every look but `classic` uses a font that comes with macOS. `classic` asks for
+Montserrat ExtraBold, which has to be installed. Where a font is missing, FFmpeg
+uses another one, so the letters differ but the captions are still there.
 
 ### Opening it in an editor
 
