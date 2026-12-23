@@ -55,7 +55,7 @@ class Redo:
             self.old.rmdir()
 
 
-def _files_in_use(folder: Path) -> Dict[int, Dict[str, str]]:
+def files_in_use(folder: Path) -> Dict[int, Dict[str, str]]:
     """Each scene's current files, from the last render and the last storyboard.
 
     Both count: a clip made from a picture has to go when that picture is redone,
@@ -74,7 +74,7 @@ def _files_in_use(folder: Path) -> Dict[int, Dict[str, str]]:
 
 def set_aside(folder: Path, assets: Path, scenes: Iterable[int], part: str) -> Redo:
     """Move the files now used for these scenes out of the cache."""
-    rows = _files_in_use(folder)
+    rows = files_in_use(folder)
     names: Dict[int, List[str]] = {}
     for scene in scenes:
         if scene not in rows:

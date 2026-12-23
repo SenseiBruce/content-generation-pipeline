@@ -133,6 +133,20 @@ saved next to it, so when the look and the voice are right, the command it print
 (`--from-plan .../plan.json`) makes the full video and reuses what the sample
 already paid for. `--max-cost` applies to the sample's own cost.
 
+### In the browser
+
+```bash
+python3 make_video.py --ui
+```
+
+Opens a page where you paste a script and draw its pictures, try another picture
+for a scene or say what it should show, make a sample of the first scene, and
+then make the whole video, with its price on the button. It runs the same
+commands as below, one at a time, with the keys and settings from `.env`
+(`STUDIO_MAX_COST` included), so you can switch between the page and the
+terminal. Stop lets the scenes in progress finish, keeps them, and starts no
+more. The page is only reachable from this computer. `--port` changes its port.
+
 ### Seeing the pictures first
 
 ```bash

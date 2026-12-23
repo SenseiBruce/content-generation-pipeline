@@ -19,9 +19,10 @@ import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from pipeline.logger import get_logger
 from studio import (
@@ -157,6 +158,19 @@ def _rel(path: Path, folder: Path) -> str:
         return str(path)
 
 
+@contextmanager
+def worker_pool(workers: int) -> Iterator[ThreadPoolExecutor]:
+    """Threads for paid calls. When the render stops, by Ctrl-C or an error, calls in
+    progress finish and those still waiting never start (a plain pool would run them all)."""
+    pool = ThreadPoolExecutor(max_workers=max(workers, 1))
+    try:
+        yield pool
+    except BaseException:
+        pool.shutdown(wait=True, cancel_futures=True)
+        raise
+    pool.shutdown()
+
+
 def _reason(exc: BaseException) -> str:
     """Why a provider failed, short enough for one line."""
     return " ".join(str(exc.__cause__ or exc).split())[:200]
@@ -244,7 +258,7 @@ def render(
         return path.name in before and path.exists() and _stamp(path) == before[path.name]
 
     # 1. Voiceover and images run in parallel; both are network-bound.
-    with ThreadPoolExecutor(max_workers=max(opts.workers, 1)) as pool:
+    with worker_pool(opts.workers) as pool:
         audio_jobs = [
             pool.submit(
                 voice.synthesize,
@@ -281,7 +295,7 @@ def render(
     # 3. Motion: optional image-to-video, falling back to Ken Burns per scene.
     motion: List[Optional[Path]] = [None] * n
     if animator != "kenburns":
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with worker_pool(3) as pool:
             jobs = {
                 i: pool.submit(
                     visuals.animate_image,
