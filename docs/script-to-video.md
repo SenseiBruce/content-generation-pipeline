@@ -272,6 +272,18 @@ folder to another computer, write them again there:
 python3 make_video.py --export-timeline data/videos/<slug>
 ```
 
+### Music by mood
+
+`--music` also takes a folder with `tense/`, `triumphant/`, `emotional/` and
+`calm/` inside. The mood is read from words in the narration (`--mood` overrides
+it), and the same title always gets the same track. A mood with no tracks falls
+back to `calm/`, then to files at the top of the folder. `timeline.json` records
+the choice under `music`. Only add tracks licensed for every place you post.
+
+```bash
+python3 make_video.py my_script.txt --music ~/music
+```
+
 ### Sound level
 
 Every render brings the soundtrack to -14 LUFS with peaks under -1.5 dB, the
@@ -289,6 +301,6 @@ in the pauses. `timeline.json` records the target and what was measured under
 
 ### Next steps (not built yet)
 
-* AI background music (e.g. ElevenLabs Music or an open model) instead of `--music file`.
+* AI background music (e.g. ElevenLabs Music or an open model) instead of your own tracks.
 * Driving an editor (e.g. Artcraft) remotely for the SFX pass.
 * Character consistency via reference images (Gemini image editing or FLUX Kontext) for scripts with a recurring person.

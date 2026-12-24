@@ -31,6 +31,7 @@ from studio import (
     costs,
     director,
     export,
+    music,
     own_picture,
     script_check,
     thumbnail,
@@ -62,6 +63,7 @@ class Options:
     transition: float = assemble.TRANSITION
     music: Optional[Path] = None
     music_volume: float = 0.12
+    mood: str = ""  # for a music folder; empty = read it from the narration
     workers: int = 4
     thumbnail: bool = True  # write thumbnail.jpg from the first scene's image
     cta: str = ""  # optional call-to-action badge on the thumbnail
@@ -240,6 +242,14 @@ def render(
     assets.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
     save_plan(plan, folder)
+    # Picked before any paid call, so a wrong path or an empty folder costs nothing.
+    story = " ".join([plan.title] + [s.narration for s in plan.scenes])
+    try:
+        track, mood = music.choose(opts.music, story, seed=plan.title, mood=opts.mood)
+    except ValueError as exc:
+        raise MediaError(str(exc)) from exc
+    if track and mood:
+        log.info("Music: %s (%s)", track.name, mood)
 
     for finding in script_check.review(plan):
         if finding.level == "warn":
@@ -351,7 +361,7 @@ def render(
     )
     loudness: Dict[str, Any] = {}
     clean = assemble.mux(
-        silent, voiceover, folder / "clean.mp4", opts.music, opts.music_volume, report=loudness
+        silent, voiceover, folder / "clean.mp4", track, opts.music_volume, report=loudness
     )
 
     words = captions.absolute_words(audios, starts)
@@ -403,6 +413,7 @@ def render(
                 "providers": providers,
                 "stand_ins": stand_ins,
                 "loudness": loudness,
+                "music": {"file": track.name, "mood": mood} if track else None,
                 "cost": {k: v for k, v in spent.items() if k != "max_cost"},
                 "scenes": [
                     SceneTiming(
