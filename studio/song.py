@@ -73,9 +73,11 @@ def clock(seconds: float) -> str:
     return f"{tenths // 600}:{tenths % 600 / 10:04.1f}"
 
 
-def levels(song: Path) -> List[float]:
-    """The song's loudness in dB, one reading every ``HOP`` seconds."""
+def levels(song: Path, bass: bool = False) -> List[float]:
+    """The song's loudness in dB, one reading every ``HOP`` seconds. ``bass``: only below 150 Hz."""
     cmd = [ffmpeg_bin(), "-v", "error", "-i", str(song), "-map", "0:a:0", "-ac", "1"]
+    if bass:
+        cmd += ["-af", "lowpass=f=150,lowpass=f=150"]
     cmd += ["-ar", str(RATE), "-f", "s16le", "-"]
     try:
         run = subprocess.run(cmd, capture_output=True)
@@ -95,7 +97,7 @@ def levels(song: Path) -> List[float]:
     return out
 
 
-def find_drop(loud: List[float]) -> float:
+def find_drop(loud: List[float], bass: Optional[List[float]] = None) -> float:
     """The second where the song rises most into one of its loud parts.
 
     A song with no clear rise gives the start of its loudest stretch.
@@ -116,16 +118,22 @@ def find_drop(loud: List[float]) -> float:
     best = max(rises, key=rises.__getitem__, default=None)
     if best is None or rises[best] < MIN_RISE:
         return round(after.index(peak) * HOP, 2)
-    # The windows place it to within a second; the sharpest step nearby is the beat itself.
-    reach = int(1 / HOP)
-    near = range(max(best - reach, 1), min(best + reach + 1, len(loud)))
+    # The windows place it to within a second or so. A drum roll or riser before the drop is
+    # loud too, but the bass only comes in on the drop, so the bass says which beat it is.
+    reach, half = int(1.5 / HOP), int(0.5 / HOP)
+    near = range(max(best - reach, half), min(best + reach + 1, len(loud) - half))
+    if bass and len(bass) >= len(loud):
+        rise = {i: sum(bass[i : i + half]) - sum(bass[i - half : i]) for i in near}
+        beat = max(rise, key=rise.__getitem__)
+        if rise[beat] >= 2 * MIN_RISE * half:
+            return round(beat * HOP, 2)
     return round(max(near, key=lambda i: loud[i] - loud[i - 1]) * HOP, 2)
 
 
 def place(song: Path, hit: float = 0.0, start: Optional[float] = None) -> Placement:
     if start is not None:
         return Placement(start, 0.0, None, hit)
-    drop = find_drop(levels(song))
+    drop = find_drop(levels(song), levels(song, bass=True))
     return Placement(round(max(drop - hit, 0), 2), round(max(hit - drop, 0), 2), drop, hit)
 
 

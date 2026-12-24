@@ -58,8 +58,15 @@ def test_drop_is_the_biggest_rise_into_a_loud_part():
     assert song.find_drop([-10.0] * 20) == 0
 
 
+def test_a_loud_roll_before_the_drop_is_not_the_drop():
+    loud = [-40.0] * 100 + [-10.0] * 107  # the roll starts at 10.0 and is as loud as the drop
+    bass = [-55.0] * 107 + [-12.0] * 100
+    assert song.find_drop(loud) == 10
+    assert song.find_drop(loud, bass) == 10.7
+
+
 def test_song_starts_early_enough_or_comes_in_late(monkeypatch):
-    monkeypatch.setattr(song, "levels", lambda _: [-40.0] * 200 + [-10.0] * 200)
+    monkeypatch.setattr(song, "levels", lambda *_, **__: [-40.0] * 200 + [-10.0] * 200)
     early = song.place(Path("x"), hit=6)
     assert (early.song_start, early.delay, early.drop) == (14, 0, 20)
     late = song.place(Path("x"), hit=25)
