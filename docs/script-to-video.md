@@ -222,6 +222,25 @@ the voice changes: captions keep the script's spelling, and only scenes that say
 changed name are voiced again. Kokoro gives no word times, so captions are timed by
 word length; `pip install faster-whisper` measures them instead.
 
+### Moving layers
+
+```bash
+pip install -r requirements-layers.txt                        # once
+python3 make_video.py my_script.txt --animate layers
+```
+
+Whoever is in front of the picture is cut out, the hole behind is filled in, and
+the two move at different speeds, so a still looks like a camera gliding through
+the scene. It costs $0 and nothing is sent anywhere. The first video downloads the
+cut-out model (180 MB, kept in `~/.cache/content-studio`). It works on AI pictures
+and on your own (`--picture`), at about 10 seconds a scene.
+
+* It needs something clearly in front: a person, a ball, a hand. A wide landscape
+  or a crowd gets the slow zoom instead, and the end of the run says which scenes did.
+* People stay still, as in a cut-out. For moving arms and legs use Kling or 3D characters.
+* The same picture always gives the same clip. For another one, `--redo` the picture.
+* To see the cut-outs, open `assets/layer_*_front.png` and `layer_*_back.png`.
+
 ### 3D characters
 
 ```bash

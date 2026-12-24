@@ -42,7 +42,16 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import captions, characters, costs, own_picture, redo, script_check, storyboard
+from studio import (
+    captions,
+    characters,
+    costs,
+    own_picture,
+    redo,
+    script_check,
+    storyboard,
+    visuals,
+)
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.music import MOODS
@@ -173,8 +182,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--animate",
         default=os.getenv("STUDIO_ANIMATE", "auto"),
-        choices=["auto", "kenburns", "kling", "fal"],
-        help="auto = kling if keyed, else fal, else kenburns (local zoom/pan on stills)",
+        choices=["auto", *visuals.ANIMATORS],
+        help="auto = kling if keyed, else fal, else kenburns (local zoom/pan on stills); "
+        "layers = free, the front of the picture moves apart from the back",
     )
     p.add_argument("--no-llm", action="store_true", help="skip the LLM art director")
     p.add_argument(
