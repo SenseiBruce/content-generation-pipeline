@@ -183,3 +183,21 @@ def test_a_finished_video_is_checked_by_itself_and_made_ready_to_post(studio):
     page.get_by_role("button", name="Check it again").click()
     expect(page.get_by_role("button", name="Check it again")).to_be_enabled(timeout=SLOW)
     assert (folder / "final_phone.mp4").is_file() and (folder / "posting.md").is_file()
+
+
+def test_the_script_is_looked_at_before_anything_is_paid_for(studio):
+    page, _ = studio
+    slow = "The keeper waits on his line and the whole stadium holds its breath."
+    script = (
+        f"Title: Light Test\nScene 1\nVoiceover: {slow}\n\nScene 2\nVoiceover: In 2022 he dives.\n"
+    )
+    page.get_by_label("Script").fill(script)
+    page.get_by_role("button", name="Show the scenes first").click()
+    expect(page.locator(".scene")).to_have_count(2, timeout=SLOW)
+    expect(
+        page.get_by_role("listitem").filter(has_text="Scene 1: the opening line")
+    ).to_be_visible()
+    page.get_by_text("Facts to check (1)").click()
+    expect(
+        page.get_by_role("listitem").filter(has_text="Scene 2: In 2022 he dives.")
+    ).to_be_visible()

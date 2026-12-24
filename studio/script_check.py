@@ -48,10 +48,11 @@ class Finding:
     level: str  # "warn" or "info"
     message: str
     scene: Optional[int] = None
+    how: str = ""  # what to type in the terminal about it; the page has buttons instead
 
     def __str__(self) -> str:
         where = f"scene {self.scene}: " if self.scene is not None else ""
-        return f"[{self.level}] {where}{self.message}"
+        return f"[{self.level}] {where}{self.message}{self.how}"
 
 
 def words(text: str) -> int:
@@ -109,8 +110,9 @@ def review(plan: VideoPlan) -> List[Finding]:
                 Finding(
                     "warn",
                     f"one picture stays on screen for about {t:.0f}s; splitting it into "
-                    "two scenes keeps the eye moving (--split-long does it for you)",
+                    "two scenes keeps the eye moving",
                     s.id,
+                    how=" (--split-long does it for you)",
                 )
             )
         elif t < SHORT_SCENE_SECONDS:
@@ -122,7 +124,7 @@ def review(plan: VideoPlan) -> List[Finding]:
 
     title = plan.title.strip()
     if not title or title == "Untitled video":
-        out.append(Finding("warn", "no title; pass --title or add a first-line title"))
+        out.append(Finding("warn", "no title", how="; pass --title or add a first-line title"))
     elif len(title) > TITLE_LIMIT:
         out.append(
             Finding("warn", f"title is {len(title)} characters; YouTube allows {TITLE_LIMIT}")
@@ -140,7 +142,38 @@ def format_review(plan: VideoPlan, findings: Optional[List[Finding]] = None) -> 
     return "\n".join([head] + [f"  {f}" for f in findings])
 
 
-_SENTENCE = re.compile(r"(?<=[.!?…])\s+")
+_SENTENCE = re.compile(r"(?<=[.!?…।])\s+")
+# What a viewer will correct in the comments: figures, dates, and claims to be the only one.
+_CHECKABLE = re.compile(
+    r"\d|[“\"]\w"
+    r"|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen"
+    r"|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+    r"|hundred|thousand|lakh|crore|million|billion|half|twice"
+    r"|january|february|april|june|july|august|september|october|november|december"
+    r"|first|last|only|never|always|nobody|no one|every|record|most|fewest|oldest|youngest"
+    r"|biggest|largest|smallest|fastest|longest|greatest|best|worst)\b",
+    re.IGNORECASE,
+)
+
+
+def claims(plan: VideoPlan) -> List[Tuple[int, str]]:
+    """The spoken lines most worth a fact check, with their scene. Not every fact there is."""
+    return [
+        (scene.id, line)
+        for scene in plan.scenes
+        for line in _SENTENCE.split(scene.narration.strip())
+        if _CHECKABLE.search(line)
+    ]
+
+
+def format_claims(plan: VideoPlan) -> str:
+    found = claims(plan)
+    if not found:
+        return ""
+    lines = [f"  scene {scene}: {line}" for scene, line in found]
+    return "\n".join(["Check these are true (names too, which are not listed):", *lines])
+
+
 _CLAUSE = re.compile(r"(?<=[,;:—])\s+")
 
 

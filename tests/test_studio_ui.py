@@ -385,3 +385,15 @@ def test_what_follows_a_command_counts_as_part_of_it():
     while job.running():
         threading.Event().wait(0.05)
     assert ran == [True] and job.state()["failed"]
+
+
+def test_script_problems_show_before_anything_is_drawn(site):
+    ask, _, folder = site
+    words = "Gold rose in 1980. " + "It kept on going up and up. " * 8
+    scene = Scene(id=1, narration=words, visual_prompt="v", motion_prompt="m")
+    run.save_plan(VideoPlan(title="Gold", scenes=[scene]), folder)
+    video = json.loads(ask("GET", "/api/state")[2])["videos"][0]
+    assert any(a["scene"] == 1 and "one picture stays" in a["text"] for a in video["advice"])
+    assert "--" not in json.dumps(video["advice"])  # flags are for the terminal
+    assert video["facts"] == [{"scene": 1, "text": "Gold rose in 1980."}]
+    assert video["seconds"] > 20

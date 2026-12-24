@@ -40,6 +40,7 @@ from studio import (
     ready,
     redo,
     run,
+    script_check,
 )
 from studio.media import MediaError
 from studio.models import Scene, VideoPlan, slugify
@@ -177,6 +178,9 @@ class Studio:
             "caption_look": captions.pick_look(plan.caption_look).name,
             "final": self.url(folder / "final.mp4"),
             "sample": self.url(folder / "sample" / "final.mp4"),
+            "seconds": round(script_check.estimate_seconds(plan)),
+            "advice": [{"scene": f.scene, "text": f.message} for f in script_check.review(plan)],
+            "facts": [{"scene": n, "text": line} for n, line in script_check.claims(plan)],
             "voice": picked["voice"],
             "motion": picked["motion"],
             "check": self.last_check(folder),

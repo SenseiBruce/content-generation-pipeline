@@ -77,6 +77,10 @@ narration, and a missing or over-long title. Nothing is generated and no key is
 needed. `--plan-only` and `--estimate` print the same check, and a render logs
 its warnings before it starts. `STUDIO_WORDS_PER_SECOND` changes the pace.
 
+`--review` also lists the spoken lines most worth a fact check: figures, dates,
+quotes, and claims such as "first" or "only". It can't tell what is true, and it
+doesn't list names. The `--ui` page shows both under a video until it is made.
+
 Add `--split-long` (to a script or to `--from-plan`) and any scene that would
 hold one picture for more than about 12 seconds is cut into shorter scenes, at
 sentence breaks where it can, then at commas. The first part keeps the scene's

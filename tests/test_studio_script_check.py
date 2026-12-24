@@ -129,3 +129,33 @@ def test_cli_review_never_calls_llm(tmp_path: Path, capsys, monkeypatch):
     script.write_text("Title: Tiny test\n\nThe light never sleeps.\n")
     assert make_video.main([str(script), "--review", "--out", str(tmp_path)]) == 0
     assert True not in calls
+
+
+def test_lines_worth_a_fact_check():
+    plan = _plan(
+        "Montiel walks up. He is 25 years old.",
+        "He was the first man to miss. Nobody spoke.",
+        "The net moves. Then silence.",
+        '"Damela," he said. 1986 में भारत जीता।',
+    )
+    assert script_check.claims(plan) == [
+        (1, "He is 25 years old."),
+        (2, "He was the first man to miss."),
+        (2, "Nobody spoke."),
+        (4, '"Damela," he said.'),
+        (4, "1986 में भारत जीता।"),
+    ]
+    assert "scene 1: He is 25 years old." in script_check.format_claims(plan)
+    assert script_check.format_claims(_plan("The net moves.")) == ""
+
+
+def test_the_review_lists_them(tmp_path, capsys):
+    script = tmp_path / "s.txt"
+    script.write_text("Title: Save\nScene 1\nVoiceover: In 2022 he saved it.\n")
+    assert make_video.main([str(script), "--review"]) == 0
+    assert "scene 1: In 2022 he saved it." in capsys.readouterr().out
+
+
+def test_only_the_terminal_is_told_which_flag_to_type():
+    found = script_check.review(_plan("Gold just hit a record.", _words(40)))[0]
+    assert "--split-long" in str(found) and "--" not in found.message
