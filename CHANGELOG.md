@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- Music by mood now reads finance words such as "crashed", "panic" and "collapse" as tense; a market-crash story used to get calm music.
+
 ### Added
 - `make_video.py --ui --music <folder> --sfx <folder>` now applies the sound to videos made from the page; before, those flags were ignored with `--ui`.
 - Automatic sound effects: `make_video.py --sfx <folder>` matches the script's SFX cues to your sound files by name and mixes them in at the start of each scene. Off unless the flag is given.

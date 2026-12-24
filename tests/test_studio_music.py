@@ -48,3 +48,8 @@ def test_errors(tmp_path):
         music.choose(tmp_path, "x")
     with pytest.raises(ValueError, match="unknown mood"):
         music.choose(tmp_path, "x", mood="angry")
+
+
+def test_a_market_crash_is_tense():
+    text = "The market crashed and panic spread fast. Nobody expected the collapse."
+    assert music.detect_mood(text) == "tense"
