@@ -346,6 +346,24 @@ the choice under `music`. Only add tracks licensed for every place you post.
 python3 make_video.py my_script.txt --music ~/music
 ```
 
+### A song with its drop on the big moment
+
+`add_song.py` puts a song on any finished video, including one made outside this
+repo. It finds where the song drops and lines that up with the second you give:
+
+```bash
+python3 add_song.py reel.mp4 song.mp3 --hit 44.2     # the drop lands on the goal
+python3 add_song.py reel.mp4 song.mp3 --start 1:05   # or choose the part yourself
+python3 make_video.py my_script.txt --song song.mp3 --song-hit 44.2   # in one go
+```
+
+The song stays about 20 dB under the voice (`--under`) and rises in the pauses. It
+writes `reel_song.mp4` to hear the result, and `reel_song.txt` with the posting
+steps. `reel.mp4` is not changed, and it is the one to post: a copyright song is
+licensed by adding it inside Instagram or YouTube, not by being in the uploaded
+file. YouTube also blocks a Short over 60 seconds that has a copyright claim, and
+the note warns when a video is too long.
+
 ### Sound effects
 
 `--sfx <folder>` places the script's SFX cues for you. Name each file for its
