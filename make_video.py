@@ -20,6 +20,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --song track.mp3 --song-hit 44   # drop on the big moment
     python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
     python3 make_video.py --phone-copy data/videos/<slug>   # under 6.5 MB, for WhatsApp or Drive
+    python3 make_video.py --ready data/videos/<slug>        # is it fit to post?
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
     python3 make_video.py --posting-kit data/videos/<slug>   # titles, captions, hashtags
 
@@ -215,6 +216,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=["hevc", "h264"],
         help="hevc is sharper; h264 plays on older phones and apps",
     )
+    p.add_argument(
+        "--ready",
+        type=Path,
+        nargs="+",
+        metavar="VIDEO",
+        help="check finished videos before posting: black, frozen, silent, too quiet, wrong shape",
+    )
     p.add_argument("--no-captions", action="store_true", help="do not burn captions into final.mp4")
     p.add_argument("--no-thumbnail", action="store_true", help="do not write thumbnail.jpg")
     p.add_argument("--cta", default="", help='call-to-action badge on the thumbnail, e.g. "New"')
@@ -348,6 +356,21 @@ def main(argv: list[str] | None = None) -> int:
         for film in films:
             print(f"New captions: {film}")
         return 0
+
+    if args.ready:
+        from studio import ready
+
+        good = True
+        for path in args.ready:
+            try:
+                report = ready.check(path)
+            except MediaError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                good = False
+                continue
+            print(ready.text(report))
+            good = good and report.ok
+        return 0 if good else 1
 
     if args.phone_copy:
         from studio import phone_copy
