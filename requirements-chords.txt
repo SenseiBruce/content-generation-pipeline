@@ -1,0 +1,4 @@
+# Only for chord reels (chord_reel.py): makes the synth sound and draws the lines in your Chrome.
+#   pip install -r requirements-chords.txt
+numpy==2.4.6
+playwright==1.63.0
