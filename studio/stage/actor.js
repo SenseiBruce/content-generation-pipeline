@@ -34,6 +34,7 @@ const CUT = `
     return r.y > uTop.x + m && r.y < uNeck.x + .06 && abs(r.x) < uTop.y - m && collar(r) > m;
   }
   bool inBottom(vec3 r, float m) { return r.y < uBottom.x - m && r.y > uBottom.y + m && abs(r.x) < .5; }
+  bool atWaist(vec3 r) { return r.y > uBottom.x - .03 && r.y < uTop.x + .03 && abs(r.x) < .5; }
   bool inSock(vec3 r, float m) { return r.y < uFeet.x - m && r.y > uFeet.y - .03; }
   bool inShoe(vec3 r, float m) { return r.y < uFeet.y - m; }
   bool inGlove(vec3 r, float m) { return abs(r.x) > uTop.z + m; }
@@ -97,7 +98,7 @@ function numberTexture(number, ink, edge) {
 }
 
 // The body's surface inside `keep`, smoothed so muscles don't show, and pushed outwards.
-function garment(geometry, keep, rounds, thickness, { restore = 0.8, hang = null } = {}) {
+function garment(geometry, keep, rounds, thickness, { restore = 0.8, hang = null, skin = null } = {}) {
   const pos = geometry.attributes.position, index = geometry.index, n = pos.count;
   const weld = new Map(), id = new Int32Array(n), points = [];
   for (let i = 0; i < n; i++) {
@@ -134,6 +135,7 @@ function garment(geometry, keep, rounds, thickness, { restore = 0.8, hang = null
   normals.forEach((v) => v.normalize());
   const out = new THREE.BufferGeometry();
   for (const k of ['uv', 'skinIndex', 'skinWeight']) out.setAttribute(k, geometry.attributes[k]);
+  if (skin) out.setAttribute('skinIndex', skin);
   const flat = new Float32Array(n * 3), p = new Float32Array(n * 3), q = new Float32Array(n * 3), at = V();
   for (let i = 0; i < n; i++) {
     const v = now[id[i]], m = normals[id[i]];
@@ -145,6 +147,14 @@ function garment(geometry, keep, rounds, thickness, { restore = 0.8, hang = null
   out.setAttribute('normal', new THREE.BufferAttribute(q, 3));
   out.setIndex(faces);
   return out;
+}
+
+// A shirt follows the hips, not the legs: stepping forward doesn't pull its hem along.
+function offTheLegs(geometry, skeleton) {
+  const names = skeleton.bones.map((b) => b.name), hips = names.indexOf('pelvis');
+  const skin = geometry.attributes.skinIndex.clone();
+  for (let i = 0; i < skin.array.length; i++) if (names[skin.array[i]].startsWith('thigh')) skin.array[i] = hips;
+  return skin;
 }
 
 // A shirt hangs straight down from the chest instead of following waist and hips.
@@ -218,7 +228,7 @@ export class Actor {
       else {
         const g = mesh.geometry.clone(); g.setAttribute('rest', g.attributes.position);
         mesh.geometry = g;
-        const bare = 'if (inTop(vRest, .02) || inBottom(vRest, .02) || (uBottom.y > .3 && inSock(vRest, .012)) || inShoe(vRest, .0) || inGlove(vRest, .02)) discard;';
+        const bare = 'if (atWaist(vRest) || inTop(vRest, .02) || inBottom(vRest, .02) || (uBottom.y > .3 && inSock(vRest, .012)) || inShoe(vRest, .0) || inGlove(vRest, .02)) discard;';
         const paint = 'diffuseColor.rgb *= 1.5;';
         mesh.material = cutter(new THREE.MeshStandardMaterial({ map: skin, normalMap: normal, normalScale: new THREE.Vector2(0.6, 0.6),
           color: new THREE.Color(wardrobe.skins[spec.skin]), roughness: 0.62 }), { ...uniforms, cPart: colour('#fff') }, { cut: bare, paint });
@@ -228,7 +238,7 @@ export class Actor {
         const sleeve = longTop ? fit.wrist : fit.short;
         cloth((p) => p.y > fit.hem - 0.09 && p.y < fit.neck[0] + 0.07 && Math.abs(p.x) < sleeve + 0.06, 9,
           (p) => 0.012 + (longTop ? 0 : 0.016) * Math.max(0, Math.min(1, (Math.abs(p.x) - 0.2) / 0.2)),
-          'inTop(vRest, 0.)', TOP_PAINT, '#fff', 0.85, { hang: hangFrom(fit.chest, fit.hem) });
+          'inTop(vRest, 0.)', TOP_PAINT, '#fff', 0.85, { hang: hangFrom(fit.chest, fit.hem), skin: offTheLegs(g, mesh.skeleton) });
         cloth((p) => p.y < fit.waist + 0.08 && p.y > (longLegs ? fit.ankle : fit.knee) - 0.09 && Math.abs(p.x) < 0.5, 8,
           (p) => 0.01 + (longLegs ? 0.012 : 0.03 * Math.max(0, (0.9 - p.y) / 0.3)), 'inBottom(vRest, 0.)',
           longLegs ? flat : 'diffuseColor.rgb = vRest.y < uBottom.y + .012 ? cTrim : cPart;', kit.bottom);
@@ -257,6 +267,7 @@ export class Actor {
     for (const [name, bone] of Object.entries(this.bones)) {
       this.rest[name] = { q: bone.getWorldQuaternion(new THREE.Quaternion()), p: bone.getWorldPosition(V()), local: bone.quaternion.clone(), at: bone.position.clone(), parent: bone.parent?.isBone ? bone.parent.name : null };
     }
+    this.hip = this.rest.pelvis.p.y;
     const d = (a, b) => this.rest[a].p.distanceTo(this.rest[b].p);
     this.arm = [d('upperarm_l', 'lowerarm_l'), d('lowerarm_l', 'hand_l')];
     this.leg = [d('thigh_l', 'calf_l'), d('calf_l', 'foot_l')];
@@ -294,7 +305,27 @@ export class Actor {
     return this.turn(name, turned);
   }
 
+  // A recorded move from moves.json. Each bone is turned as far from its own T-pose as the
+  // recorded one was, so any body can play it.
+  play(library, name, time) {
+    const clip = library.clips[name], last = clip.frames - 1, at = Math.min(Math.max(time * library.fps, 0), last);
+    const n = Math.min(Math.floor(at), last - 1), u = at - n, R = this.rest, size = library.bones.length * 4;
+    const turned = (frame, i) => new THREE.Quaternion().fromArray(clip.turns, frame * size + i * 4).normalize();
+    this.now = {};
+    this.turn('root', R.root.q);
+    library.bones.forEach((bone, i) => {
+      const q = turned(n, i).slerp(turned(n + 1, i), u).multiply(R[bone].q);
+      if (bone !== 'pelvis') { this.turn(bone, q); return; }
+      const from = V().fromArray(clip.hips, n * 3), moved = from.lerp(V().fromArray(clip.hips, n * 3 + 3), u);
+      const p = moved.multiplyScalar(this.hip).add(R.pelvis.p), back = R.root.q.clone().invert();
+      this.bones.pelvis.quaternion.copy(back.clone().multiply(q));
+      this.bones.pelvis.position.copy(p.clone().sub(R.root.p).applyQuaternion(back));
+      this.now.pelvis = { q, p };
+    });
+  }
+
   pose(given) {
+    if (given.clip) { this.play(given.library, given.clip, given.time); return; }
     const o = { ...REST, ...given };
     const euler = ([x, y, z], k = 1) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x * k, y * k, z * k, 'YXZ'));
     this.now = {};

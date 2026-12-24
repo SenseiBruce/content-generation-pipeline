@@ -4,6 +4,7 @@ The tests that draw need Playwright and a browser, like test_studio_page_browser
 Playwright they are skipped. ``STUDIO_BROWSER`` names a browser to use.
 """
 
+import base64
 import json
 import re
 
@@ -150,6 +151,16 @@ def test_every_move_and_shot_on_the_list_exists_in_the_page():
     assert all(re.search(rf"^  {name}: \{{ height", stage, re.M) for name in shots - {"auto"})
 
 
+def test_every_recorded_move_is_in_the_file():
+    file = json.loads((HERE / "models" / "moves.json").read_text(encoding="utf-8"))
+    used = re.findall(r"recorded\('(\w+)'", (HERE / "moves.js").read_text(encoding="utf-8"))
+    assert set(used) == set(file["clips"])
+    for clip in file["clips"].values():
+        assert len(clip["hips"]) == 3 * clip["frames"]
+        turns = len(base64.b64decode(clip["turns"])) // 2
+        assert turns == 4 * len(file["bones"]) * clip["frames"]
+
+
 def test_every_team_has_a_kit_and_every_kit_its_colours():
     assert set(characters.TEAMS) <= set(wardrobe()["kits"])
     for kit in wardrobe()["kits"].values():
@@ -183,6 +194,20 @@ def test_a_still_shows_the_kit_and_is_made_once(filming, tmp_path):
     assert path.stat().st_mtime_ns == stamp
     scene.stage.cast[0].kit = "blue"
     assert characters.still(scene, SMALL, tmp_path) != path
+
+
+@pytest.mark.enable_socket
+def test_every_move_can_be_drawn(filming, tmp_path):
+    moves, seen = list(wardrobe()["moves"]), set()
+    for n in range(0, len(moves), 6):
+        cast = [
+            {"move": m, "body": "woman" if i % 2 else "man"} for i, m in enumerate(moves[n:][:6])
+        ]
+        path = characters.still(
+            Scene(id=1, narration="x", stage={"cast": cast, "shot": "full"}), SMALL, tmp_path
+        )
+        seen.add(path.read_bytes())
+    assert len(seen) == -(-len(moves) // 6)
 
 
 @pytest.mark.enable_socket

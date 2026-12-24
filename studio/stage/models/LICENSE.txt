@@ -20,3 +20,8 @@ https://www.patreon.com/quaternius
 -------------------------------------------------------
 Join the Discord Server:
 https://discord.gg/vJqnRUYRfT
+
+-------------------------------------------------------
+moves.json is made from the standard FREE version of the Universal Animation Library,
+also by @Quaternius and under the same CC0 1.0 license:
+https://quaternius.itch.io/universal-animation-library

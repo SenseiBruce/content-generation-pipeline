@@ -2,7 +2,7 @@
 // asked for. Nothing here runs on a clock, so the same spec always gives the same frames.
 import * as THREE from 'three';
 import { Actor } from './actor.js';
-import { MOVES, STRIKE, clamp, ease } from './moves.js';
+import { MOVES, loadMoves, seat, STRIKE, clamp, ease } from './moves.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const GOAL = { z: -16.5, width: 7.32, height: 2.44 };
@@ -210,6 +210,7 @@ class Stage {
     this.rim = new THREE.DirectionalLight('#bcd2ff', place.rim);
     scene.add(this.sun, this.sun.target, this.rim, this.rim.target);
 
+    await loadMoves('./models/moves.json');
     this.actors = await Promise.all(spec.cast.map((c) => Actor.create(c, spec.wardrobe)));
     const n = spec.cast.length;
     this.at = spec.cast.map((c, i) => {
@@ -218,9 +219,30 @@ class Stage {
       return V(c.x ?? row, 0, c.z ?? (keeper ? GOAL.z + 0.6 : n > 2 && i % 2 ? -0.5 : 0));
     });
     this.actors.forEach((a) => scene.add(a.group));
+    this.stools();
+    // A runner covers a lot of grass: start as far to one side as they end up on the other.
+    const lead = spec.cast[0];
+    if (spec.set.startsWith('pitch') && lead.move !== 'kick' && lead.move !== 'save' && spec.cast.every((c) => c.x === null)) {
+      const far = MOVES[lead.move](spec.length, spec.length, { hip: this.actors[0].hip }).root[2] * Math.sin(lead.face * RAD);
+      this.at.forEach((p) => { p.x -= far / 2; });
+    }
     this.ball = makeBall(); this.ball.visible = false; scene.add(this.ball);
     this.lastBall = null;
     return true;
+  }
+
+  stools() {                            // for everyone sitting down
+    const wood = new THREE.MeshStandardMaterial({ color: '#4a3a30', roughness: 0.7 });
+    this.spec.cast.forEach((c, i) => {
+      if (!c.move.startsWith('sit')) return;
+      const [high, back] = seat(this.actors[i].hip), stool = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.05, 40), wood); top.position.y = high - 0.025;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, high, 20), wood); leg.position.y = high / 2;
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 40), wood); foot.position.y = 0.015;
+      for (const m of [top, leg, foot]) { m.castShadow = m.receiveShadow = true; stool.add(m); }
+      stool.position.copy(this.world(i, [0, 0, back]));
+      this.scene.add(stool);
+    });
   }
 
   // Where an actor stands and which way it faces, then where its own coordinates land.
@@ -235,8 +257,8 @@ class Stage {
       const c = spec.cast[i], phase = i * 0.37;           // so a group doesn't move as one
       const timed = c.move === 'kick' || c.move === 'save';
       const goal = [0, 0, 0];
-      const p = MOVES[c.move](timed ? t : t + phase, spec.length, { goal: c.move === 'kick' ? this.aim(i) : goal });
-      const start = MOVES[c.move](timed ? 0 : phase, spec.length, {}).root;
+      const p = MOVES[c.move](timed ? t : t + phase, spec.length, { goal: c.move === 'kick' ? this.aim(i) : goal, hip: actor.hip });
+      const start = MOVES[c.move](timed ? 0 : phase, spec.length, { hip: actor.hip }).root;
       const root = [p.root[0] - start[0], 0, p.root[2] - start[2]];
       const at = this.world(i, root);
       actor.group.position.copy(at); actor.group.rotation.y = c.face * RAD;
@@ -265,15 +287,21 @@ class Stage {
   frame(t, u, roots, ball) {
     const { spec, camera } = this, shot = SHOTS[spec.shot], aspect = this.width / this.height;
     const middle = V(); roots.forEach((r) => middle.add(r)); middle.divideScalar(roots.length);
+    this.place.floor?.forEach((m) => { m.position.x = middle.x; m.position.z = middle.z; });  // nobody runs off it
     const wide = Math.max(...roots.map((r) => Math.abs(r.x - middle.x))) * 2;
     const tele = spec.shot === 'wide' || spec.shot === 'behind' || spec.shot === 'goal' ? 38 : 30;
+    const lying = spec.cast[0].move === 'fall';
     // Room for everyone across the frame; a ball at someone's feet needs some too.
-    const across = roots.length > 1 ? wide + (spec.shot === 'close' ? 0.6 : 1.15) : shot.height > 2 && ball ? 1.75 : 0;
+    const across = roots.length > 1 ? wide + (spec.shot === 'close' ? 0.6 : 1.15) : shot.height > 2 && ball ? 2.1 : lying ? 2.2 : 0;
     const high = shot.height > 2 && shot.height < 3 && spec.cast.some((c) => c.move === 'celebrate' || c.move === 'skypoint');
     const seen = Math.max(shot.height * (high ? 1.24 : 1), across / aspect);
     const distance = seen / 2 / Math.tan((tele / 2) * RAD) * (1.03 - 0.06 * ease(u));
     let angle = (shot.from + shot.drift * (u - 0.5)) * RAD, target = middle.clone();
     target.y = shot.at * (seen > shot.height ? 1 + 0.08 * (seen / shot.height - 1) : 1);
+    if (roots.length === 1) {            // towards the ball, or to where the head lands
+      const by = spec.cast[0].move === 'dribble' ? 0.45 : lying ? -0.6 * ease(t / 1.2) : 0, face = spec.cast[0].face * RAD;
+      target.x += Math.sin(face) * by; target.z += Math.cos(face) * by;
+    }
     if (spec.shot === 'behind') {
       // Over the shoulder; stays behind once the ball is gone.
       const face = spec.cast[0].face * RAD, k = ease((t - STRIKE) / 1.1);

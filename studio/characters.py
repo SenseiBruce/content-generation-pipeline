@@ -357,7 +357,15 @@ def _name(kind: str, scene: Any, spec: Dict[str, Any], *more: object) -> str:
 
 
 # The moment that shows best what a move is, for the picture of a scene.
-MOMENTS = {"kick": 1.36, "save": 1.0, "celebrate": 2.0, "run": 0.42, "dribble": 0.42}
+MOMENTS = {
+    "kick": 1.36,
+    "save": 1.0,
+    "celebrate": 2.0,
+    "run": 0.42,
+    "dribble": 0.42,
+    "fall": 0.95,
+    "kneel": 2.4,
+}
 
 
 def still(scene: Any, size: Tuple[int, int], assets: Path) -> Path:

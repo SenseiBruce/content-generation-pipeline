@@ -200,7 +200,9 @@ python3 make_video.py --from-plan data/videos/<slug>/plan.json --characters off
 3D people act out the scene instead of an AI picture. They are drawn on this
 computer, so those scenes cost $0 for picture and motion and nothing is sent
 anywhere. The people are the free half of Quaternius' Universal Base Characters
-(CC0: free to use and sell, no credit needed).
+(CC0: free to use and sell, no credit needed). Walking, running, sitting, dancing and
+the like are recorded moves from Quaternius' Universal Animation Library, also CC0. It has
+no football, so kicks, saves and celebrations are written by hand.
 
 `--characters` reads the move, team and place from the narration and writes a `stage`
 into each scene of `plan.json`. It is a guess; edit it there and render with `--from-plan`:
@@ -218,7 +220,7 @@ into each scene of `plan.json`. It is a guess; edit it there and render with `--
 
 | Setting | Choices |
 |---|---|
-| `move` | `stand`, `talk`, `think`, `walk`, `run`, `dribble`, `kick`, `save`, `celebrate`, `skypoint`, `despair`, `wave`, `clap`, `point` |
+| `move` | `stand`, `talk`, `think`, `walk`, `run`, `dribble`, `kick`, `save`, `celebrate`, `skypoint`, `despair`, `wave`, `clap`, `point`, `dance`, `sit`, `sit_talk`, `kneel`, `fall`, `push`, `punch`, `sneak` |
 | `kit` | `argentina`, `argentina_away`, `egypt`, `france`, `brazil`, `england`, `spain`, `germany`, `netherlands`, `portugal`, `croatia`, `keeper`, `referee`, `red`, `blue`, `white`, `casual`, `hoodie`, `office`, `dark` |
 | `body` | `man`, `woman` |
 | `skin` | `light`, `medium`, `tan`, `brown`, `dark` |
@@ -241,7 +243,9 @@ Also `number` (0 to 99), `beard`, `face` (degrees: 0 looks at the camera, 90 rig
   the stage instead.
 * Chrome is used if installed, else `playwright install chromium`. `STUDIO_BROWSER`
   names another browser. With no graphics card, one full-size scene takes about a minute.
-* `scripts/build_characters.py <zip>` makes the models again from Quaternius' zip.
+* `scripts/build_characters.py <zip>` and `scripts/build_moves.py <zip>` make the models
+  and the recorded moves again from Quaternius' zips. The animation zip has more moves;
+  add one to `CLIPS` there, to `MOVES` in `studio/stage/moves.js` and to `wardrobe.json`.
 
 ### Making one scene again
 

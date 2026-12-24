@@ -42,7 +42,15 @@
     "despair": {"shot": "medium", "words": ["lose", "loses", "lost", "loss", "defeat", "defeated", "sad", "cry", "cried", "tears", "crashed", "crash", "failed", "fail", "missed", "miss", "over", "dead", "died", "eliminated", "heartbreak"]},
     "wave": {"shot": "medium", "words": ["hello", "welcome", "goodbye", "bye", "farewell", "subscribe", "follow"]},
     "clap": {"shot": "medium", "words": ["clap", "clapped", "applause", "applaud", "fans", "crowd", "cheer", "cheered"]},
-    "point": {"shot": "medium", "words": ["look", "watch", "see", "this", "you", "your", "remember"]}
+    "point": {"shot": "medium", "words": ["look", "watch", "see", "this", "you", "your", "remember"]},
+    "dance": {"shot": "full", "face": 20, "words": ["dance", "danced", "dances", "dancing", "party", "partied"]},
+    "sit": {"shot": "full", "face": 30, "words": ["sit", "sits", "sat", "sitting", "bench", "waited", "waiting"]},
+    "sit_talk": {"shot": "full", "face": 30, "words": ["interview", "interviewed", "interviewer", "podcast"]},
+    "kneel": {"shot": "full", "face": 45, "words": ["kneel", "kneels", "knelt", "knees", "kneeling", "begged"]},
+    "fall": {"shot": "full", "face": 60, "words": ["collapse", "collapsed", "collapses", "fainted", "injured", "injury", "tackled"]},
+    "push": {"shot": "full", "face": 70, "words": ["push", "pushes", "pushed", "pushing"]},
+    "punch": {"shot": "full", "face": 50, "words": ["punch", "punched", "punches", "boxing", "boxer"]},
+    "sneak": {"shot": "full", "face": 60, "words": ["sneak", "sneaks", "sneaked", "snuck", "crept", "hid", "hiding", "secretly"]}
   },
   "shots": ["auto", "full", "medium", "close", "low", "side", "behind", "goal", "orbit", "wide"],
   "sets": ["pitch", "pitch_day", "studio", "picture"]

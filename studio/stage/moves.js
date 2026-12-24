@@ -1,6 +1,8 @@
 // What the characters do. A move is a function (time, length of the scene) -> pose.
 //
-// The pack has a skeleton but no animation, so these are written by hand. A pose says
+// Walking, running, sitting and the like are recorded moves from Quaternius' animation pack
+// (at the end of this file). The football ones and a few gestures aren't in it, so they are
+// written by hand. Such a pose says
 // where the hips, hands and feet are, and stage.js bends the arms and legs to reach
 // them (so a planted foot stays planted). Units:
 //   p        hips, metres from standing       root  where the character has moved to
@@ -67,7 +69,7 @@ function breathe(p, t, amount = 1) {
     hd: [p.hd[0] + b * 0.6, p.hd[1] + sway(t, 0.9, 1) * 0.06 * amount, p.hd[2] + sway(t, 0.6, 2) * 0.02] };
 }
 
-// ── Walking and running: the foot on the ground moves back exactly as fast as the body goes ──
+// ── The run-up to a kick: the foot on the ground moves back exactly as fast as the body goes ──
 
 function gait(t, g) {
   const speed = (2 * g.stride) / (g.stance * g.time);
@@ -93,23 +95,9 @@ function gait(t, g) {
     lf: [-0.035, l.y, l.z], rf: [-0.035, r.y, r.z], lfp: l.pitch, rfp: r.pitch, fist: g.fist,
   });
 }
-const WALK = { time: 1.08, stance: 0.6, stride: 0.33, lift: 0.1, heel: 0.3, toe: 0.55, shift: 1.2, bobShift: 2.2,
-  bob: 0.016, drop: -0.035, lean: 0.06, twist: 1, arm: [0.2, -0.93, 0.08], swing: 0.36, bent: false, fist: 0.35 };
-const RUN = { time: 0.64, stance: 0.34, stride: 0.4, lift: 0.42, heel: 0.12, toe: 0.7, shift: 0.7, bobShift: 0.6,
-  bob: 0.035, drop: -0.055, lean: 0.3, twist: 1.7, arm: [0.12, -0.5, 0.22], swing: 0.5, bent: true, fist: 0.8 };
-const JOG = { ...RUN, time: 0.7, stride: 0.33, stance: 0.38, lift: 0.3, lean: 0.2, swing: 0.4 };
+const JOG = { time: 0.7, stance: 0.38, stride: 0.33, lift: 0.3, heel: 0.12, toe: 0.7, shift: 0.7, bobShift: 0.6,
+  bob: 0.035, drop: -0.055, lean: 0.2, twist: 1.7, arm: [0.12, -0.5, 0.22], swing: 0.4, bent: true, fist: 0.8 };
 const speedOf = (g) => (2 * g.stride) / (g.stance * g.time);
-
-const run = (t) => gait(t, RUN);
-
-function dribble(t) {
-  const p = gait(t, JOG), v = speedOf(JOG);
-  // One touch per stride: the ball jumps ahead of the right foot, then slows until it catches up.
-  const beat = (t / JOG.time) % 1, touch = 0.62 + 0.42 * Math.sin(Math.PI * Math.pow(beat, 0.7));
-  p.ball = [0.1 + 0.05 * Math.sin((t / JOG.time) * Math.PI), 0.11, v * t + touch];
-  p.hd = [p.hd[0] + 0.18, p.hd[1], 0];
-  return p;
-}
 
 // ── A strike: run up, plant the left foot, swing the right one through the ball ──
 
@@ -272,7 +260,51 @@ function point(t) {
   return p;
 }
 
+// ── Recorded moves, from Quaternius' Universal Animation Library (moves.json) ──
+
+let library = null;
+export async function loadMoves(url) {
+  const file = await (await fetch(url)).json();
+  for (const clip of Object.values(file.clips)) {
+    const raw = Uint8Array.from(atob(clip.turns), (c) => c.charCodeAt(0));
+    clip.turns = Float32Array.from(new Int16Array(raw.buffer), (v) => v / 32767);
+  }
+  library = file;
+}
+
+const lengthOf = (name) => (library.clips[name].frames - 1) / library.fps;
+const loop = (t, name) => t % lengthOf(name);
+const once = (t) => t;                         // and stay as it ends
+const thenRock = (from, to) => (t) => {        // play up to `to`, then back and forth to `from`
+  if (t < to) return t;
+  const u = ((t - to) / (to - from)) % 2;
+  return to - (to - from) * (1 - Math.abs(1 - u));
+};
+
+// `hip` is the body's hip height: a taller one covers more ground with the same step.
+function recorded(name, when = loop) {
+  return (t, dur, { hip }) => ({
+    library, clip: name, time: when(t, name), root: [0, 0, library.clips[name].speed * hip * t],
+  });
+}
+
+// How high and how far back someone sits, in metres, for the stool under them.
+export const seat = (hip) => { const h = library.clips.sit.hips; return [hip * (1 + h[1]) - 0.1, hip * h[2]]; };
+
+const jog = recorded('jog');
+function dribble(t, dur, o) {
+  const p = jog(t, dur, o);
+  // One touch per stride, as the right foot comes down: the ball jumps ahead, then slows
+  // until that foot catches up with it.
+  const stride = t / lengthOf('jog'), beat = (stride + 0.5) % 1;
+  const ahead = 0.88 + 0.36 * Math.sin(Math.PI * Math.pow(beat, 0.7));
+  p.ball = [-0.06 + 0.05 * Math.sin(stride * Math.PI), 0.11, p.root[2] + ahead];
+  return p;
+}
+
 export const MOVES = {
-  stand, talk, think, walk: (t) => gait(t, WALK), run, dribble, kick, save, celebrate, skypoint,
-  despair, wave, clap, point,
+  stand, talk, think, dribble, kick, save, celebrate, skypoint, despair, wave, clap, point,
+  walk: recorded('walk'), run: recorded('sprint'), dance: recorded('dance'), sit: recorded('sit'),
+  sit_talk: recorded('sit_talk'), kneel: recorded('kneel', thenRock(1.6, 3.2)), fall: recorded('fall', once),
+  push: recorded('push'), punch: recorded('punch'), sneak: recorded('sneak'),
 };
