@@ -160,6 +160,17 @@ function pickers(v) {
     picker(v, "voice", "Voice", voices, v.voice, voice => act("pick", { slug: v.slug, voice })),
     picker(v, "motion", "Movement", motions, v.motion, motion => act("pick", { slug: v.slug, motion })));
 }
+function scriptNotes(v) {
+  if (v.final) return null;
+  const line = n => el("li", { textContent: (n.scene ? `Scene ${n.scene}: ` : "") + n.text });
+  return el("div", { className: "after" },
+    el("p", {}, el("strong", { textContent: `About ${v.seconds} seconds long.` }),
+      v.advice.length ? " Worth a look before you pay for anything:" : " Nothing to fix in the script."),
+    v.advice.length ? el("ul", {}, ...v.advice.map(line)) : null,
+    v.facts.length ? el("details", {}, el("summary", { textContent: `Facts to check (${v.facts.length})` }),
+      el("p", { className: "soft", textContent: "Lines with a figure, a date, a quote or a claim like \u201cfirst\u201d or \u201conly\u201d. Check the names too." }),
+      el("ul", {}, ...v.facts.map(line))) : null);
+}
 function afterwards(v) {
   const lines = c => el("ul", {}, ...c.problems.map(p => el("li", { className: "bad", textContent: p })),
     ...c.notes.map(n => el("li", { textContent: n })));
@@ -193,6 +204,7 @@ function videoCard(v) {
       button((v.final ? "Make the video again" : "Make the video") + price,
         () => act("render", { slug: v.slug }), true)),
     v.final ? el("p", { className: "soft", textContent: "Finished scenes are reused, so a second run costs less than this." }) : null,
+    scriptNotes(v),
     pickers(v),
     film ? el("video", { src: film, controls: true, preload: "metadata" }) : null,
     v.final ? afterwards(v) : null,

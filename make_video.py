@@ -442,6 +442,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.review:
         print(script_check.format_review(plan))
+        facts = script_check.format_claims(plan)
+        if facts:
+            print(facts)
         return 0
 
     if args.picture or args.remove_picture:
