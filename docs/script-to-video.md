@@ -313,6 +313,24 @@ Every look but `classic` uses a font that comes with macOS. `classic` asks for
 Montserrat ExtraBold, which has to be installed. Where a font is missing, FFmpeg
 uses another one, so the letters differ but the captions are still there.
 
+### Words to post it with
+
+```bash
+python3 make_video.py --posting-kit data/videos/<slug>
+python3 make_video.py --posting-kit data/videos/<slug> --languages en,hinglish
+```
+
+Writes `posting.md` beside the video: three titles, a caption and up to five
+hashtags for each language, ready to paste. English and Hindi unless `--languages`
+or `STUDIO_POST_LANGUAGES` says otherwise (`en`, `hi`, `hinglish`, `es`, `bn`, `mr`,
+`ta`, `te`). It is one small LLM call with `OPENROUTER_API_KEY`; with `--no-llm` or
+no key you get the script's own title and lines, in the script's language.
+
+The top of the page lists what to look at first: whether to turn on the AI label, a
+song on a Short over 60 seconds, scenes a fallback made, and any number in the text
+that the script does not have. The model is told to add no facts, but read the words
+before you post. This command posts nothing.
+
 ### Opening it in an editor
 
 Every render writes three editor files next to `clean.mp4`, so the SFX pass
