@@ -26,10 +26,22 @@ import webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
-from studio import captions, characters, own_picture, redo, run
+from studio import (
+    captions,
+    characters,
+    kokoro,
+    layers,
+    own_picture,
+    phone_copy,
+    posting,
+    ready,
+    redo,
+    run,
+)
+from studio.media import MediaError
 from studio.models import Scene, VideoPlan, slugify
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +49,14 @@ PAGE = Path(__file__).with_name("ui.html")
 ASPECTS = ("9:16", "16:9", "1:1")
 SERVED = {".png", ".jpg", ".jpeg", ".mp4"}
 MAX_BODY = 1_000_000
+CHOICES = "page.json"  # what was picked on the page for this video
+# Only free ones: a paid service is chosen in .env, not with a stray click.
+VOICES = {"": "As in your settings", "kokoro": "Storyteller, free on this computer"}
+MOTIONS = {
+    "": "As in your settings",
+    "layers": "3D look, free on this computer",
+    "kenburns": "Slow zoom, free",
+}
 MAX_PICTURE = 40_000_000  # an uploaded photo; everything else stays under MAX_BODY
 
 
@@ -56,12 +76,13 @@ class Job:
         self.process: Optional[subprocess.Popen[str]] = None
         self.label = ""
         self.stopping = False
+        self.finishing = False  # the command is done, what follows it is not
         self.log: Deque[str] = deque(maxlen=200)
 
     def running(self) -> bool:
-        return self.process is not None and self.process.poll() is None
+        return self.finishing or (self.process is not None and self.process.poll() is None)
 
-    def start(self, label: str, args: List[str]) -> None:
+    def start(self, label: str, args: List[str], then: Optional[Callable[[], None]] = None) -> None:
         with self.lock:
             if self.running():
                 raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
@@ -76,18 +97,23 @@ class Job:
                 encoding="utf-8",
                 errors="replace",
             )
-            threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+            self.finishing = then is not None
+            threading.Thread(target=self._read, args=(self.process, then), daemon=True).start()
 
-    def _read(self, process: subprocess.Popen[str]) -> None:
+    def _read(self, process: subprocess.Popen[str], then: Optional[Callable[[], None]]) -> None:
         assert process.stdout is not None
-        for line in process.stdout:
-            if line.strip():
-                self.log.append(line.rstrip())
-        process.wait()
+        try:
+            for line in process.stdout:
+                if line.strip():
+                    self.log.append(line.rstrip())
+            if process.wait() == 0 and then:
+                then()
+        finally:
+            self.finishing = False
 
     def stop(self) -> None:
         """Ctrl-C: scenes already paid for are finished and kept, the rest never start."""
-        if self.running() and self.process is not None:
+        if self.process is not None and self.process.poll() is None:
             self.stopping = True
             self.process.send_signal(signal.SIGINT)
 
@@ -108,6 +134,8 @@ class Studio:
         self.out = out.resolve()
         self.sound = sound or []  # music and effects flags for every video it renders
         self.job = Job()
+        # The last look at each finished video, with the file time it was true for.
+        self.checked: Dict[str, Tuple[int, Dict[str, Any]]] = {}
 
     # ── What the page shows ──────────────────────────────────────────────
 
@@ -135,7 +163,8 @@ class Studio:
             s.id: self.url(folder / "assets" / _picture_name(s, used.get(s.id, {})))
             for s in plan.scenes
         }
-        estimate = run.estimate_cost(plan, _options())
+        picked = self.picked(folder)
+        estimate = run.estimate_cost(plan, _options(picked))
         drawn = all(pictures.values())
         images = estimate["by_stage"].get("images", 0.0)
         return {
@@ -148,6 +177,11 @@ class Studio:
             "caption_look": captions.pick_look(plan.caption_look).name,
             "final": self.url(folder / "final.mp4"),
             "sample": self.url(folder / "sample" / "final.mp4"),
+            "voice": picked["voice"],
+            "motion": picked["motion"],
+            "check": self.last_check(folder),
+            "phone": self.newer(folder, f"final{phone_copy.SUFFIX}.mp4"),
+            "posting": _text(folder / posting.FILE_NAME),
             "scenes": [
                 {
                     "id": s.id,
@@ -166,6 +200,57 @@ class Studio:
         # The file's time makes the browser fetch a new take instead of its cached one.
         return f"/files/{quote(path.relative_to(self.out).as_posix())}?{path.stat().st_mtime_ns}"
 
+    def newer(self, folder: Path, name: str) -> Optional[str]:
+        """A file made from ``final.mp4``, unless the video has changed since."""
+        final, made = folder / "final.mp4", folder / name
+        if not (final.is_file() and made.is_file()):
+            return None
+        return self.url(made) if made.stat().st_mtime_ns >= final.stat().st_mtime_ns else None
+
+    def picked(self, folder: Path) -> Dict[str, str]:
+        """The voice and motion picked for this video; "" follows ``.env``."""
+        try:
+            saved = json.loads((folder / CHOICES).read_text("utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        saved = saved if isinstance(saved, dict) else {}
+        voice, motion = str(saved.get("voice", "")), str(saved.get("motion", ""))
+        return {
+            "voice": voice if voice in VOICES else "",
+            "motion": motion if motion in MOTIONS else "",
+        }
+
+    def last_check(self, folder: Path) -> Optional[Dict[str, Any]]:
+        final = folder / "final.mp4"
+        when, found = self.checked.get(folder.name, (0, None))
+        return found if final.is_file() and final.stat().st_mtime_ns == when else None
+
+    def check(self, folder: Path) -> None:
+        """Watch the finished video for faults, and remember what was found."""
+        final = folder / "final.mp4"
+        if not final.is_file():
+            return
+        when = final.stat().st_mtime_ns
+        try:
+            report = ready.check(final)
+            found = {
+                "facts": report.facts,
+                "problems": report.problems,
+                "notes": report.notes,
+            }
+        except (MediaError, OSError) as exc:
+            found = {"facts": "", "problems": [str(exc)], "notes": []}
+        self.checked[folder.name] = (when, found)
+
+    def check_after(self, folder: Path) -> None:
+        """The same look, as the last step of making a video."""
+        self.job.log.append("Watching the finished video for faults...")
+        self.check(folder)
+        found = self.last_check(folder)
+        if found:
+            bad = len(found["problems"])
+            self.job.log.append(f"To fix before posting: {bad}" if bad else "Ready to post")
+
     def file(self, relative: str) -> Path:
         path = (self.out / relative).resolve()
         if not path.is_relative_to(self.out) or path.suffix.lower() not in SERVED:
@@ -183,15 +268,24 @@ class Studio:
             self.draw(body)
         elif action == "look":
             self.look(self.folder(str(body.get("slug", ""))), str(body.get("look", "")))
+        elif action == "pick":
+            self.pick(self.folder(str(body.get("slug", ""))), body)
+        elif action in ("check", "phone", "posting"):
+            self.finish(action, self.folder(str(body.get("slug", ""))))
         elif action in ("redo", "reword", "ai_picture", "pictures", "sample", "render"):
             folder = self.folder(str(body.get("slug", "")))
             plan = ["--from-plan", str(folder / "plan.json")]
             if action == "sample":
                 self.job.start(
-                    "Making a sample of the first scene", [*plan, "--sample", "1", *self.sound]
+                    "Making a sample of the first scene",
+                    [*plan, "--sample", "1", *self.flags(folder), *self.sound],
                 )
             elif action == "render":
-                self.job.start("Making the video", [*plan, *self.sound])
+                self.job.start(
+                    "Making the video",
+                    [*plan, *self.flags(folder), *self.sound],
+                    then=lambda: self.check_after(folder),
+                )
             elif action == "pictures":
                 self.job.start("Drawing the missing pictures", [*plan, "--storyboard"])
             else:
@@ -207,6 +301,36 @@ class Studio:
                     )
         else:
             raise Problem("Not found", 404)
+
+    def flags(self, folder: Path) -> List[str]:
+        picked = self.picked(folder)
+        voice = ["--tts", picked["voice"]] if picked["voice"] else []
+        if voice and os.getenv("STUDIO_TTS", "auto") != picked["voice"]:
+            voice.append("--voice=")  # STUDIO_VOICE names a voice of the other service
+        return voice + (["--animate", picked["motion"]] if picked["motion"] else [])
+
+    def pick(self, folder: Path, body: Dict[str, Any]) -> None:
+        """Remember a voice or a motion for this video. Nothing is made until it is asked for."""
+        picked = self.picked(folder)
+        for key, known in (("voice", VOICES), ("motion", MOTIONS)):
+            if key in body:
+                if not isinstance(body[key], str) or body[key] not in known:
+                    raise Problem(f"There is no such {key}.")
+                picked[key] = body[key]
+        (folder / CHOICES).write_text(json.dumps(picked), encoding="utf-8")
+
+    def finish(self, action: str, folder: Path) -> None:
+        """What a finished video needs before it goes up."""
+        if not (folder / "final.mp4").is_file():
+            raise Problem("Make the video first.")
+        if self.job.running():
+            raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
+        if action == "check":
+            self.check(folder)
+        elif action == "phone":
+            self.job.start("Making a small copy", ["--phone-copy", str(folder)])
+        else:
+            self.job.start("Writing titles and captions", ["--posting-kit", str(folder)])
 
     def draw(self, body: Dict[str, Any]) -> None:
         script = str(body.get("script", "")).strip()
@@ -235,7 +359,7 @@ class Studio:
             raise Problem("There is no such caption look.")
         if any((folder / film).is_file() for film in ("final.mp4", "sample/final.mp4")):
             args = ["--recaption", str(folder), "--caption-look", look]
-            self.job.start("Changing the captions", args)
+            self.job.start("Changing the captions", args, then=lambda: self.check_after(folder))
             return
         if self.job.running():
             raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
@@ -285,13 +409,32 @@ def _picture_name(scene: Scene, used: Dict[str, str]) -> str:
     return "-" if drawn.startswith(own_picture.PREFIX) else drawn
 
 
-def _options() -> run.Options:
-    """The providers the commands pick from ``.env``, so the prices shown match."""
+def _text(path: Path) -> Optional[str]:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+
+
+def _options(picked: Dict[str, str]) -> run.Options:
+    """The providers the commands will use, from the page or ``.env``, so the prices match."""
     return run.Options(
-        tts=os.getenv("STUDIO_TTS", "auto"),
+        tts=picked["voice"] or os.getenv("STUDIO_TTS", "auto"),
         images=os.getenv("STUDIO_IMAGES", "auto"),
-        animate=os.getenv("STUDIO_ANIMATE", "auto"),
+        animate=picked["motion"] or os.getenv("STUDIO_ANIMATE", "auto"),
     )
+
+
+def _choices(known: Dict[str, str]) -> List[Dict[str, str]]:
+    missing = {
+        name
+        for name, tool in (("kokoro", kokoro), ("layers", layers))
+        if name in known and not tool.installed()
+    }
+    return [
+        {"name": name, "label": label + (" (not installed yet)" if name in missing else "")}
+        for name, label in known.items()
+    ]
 
 
 def _whole(value: Any) -> int:
@@ -342,6 +485,7 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
                 self.check_token()
                 looks = [{"name": k.name, "label": k.label} for k in captions.LOOKS.values()]
                 state = {"job": studio.job.state(), "videos": studio.videos(), "looks": looks}
+                state |= {"voices": _choices(VOICES), "motions": _choices(MOTIONS)}
                 self.send_json(state)
             elif path.startswith("/files/"):
                 self.send_file(studio.file(unquote(path[len("/files/") :])))

@@ -1,6 +1,7 @@
 """The ``--ui`` server: what it answers, what it refuses, which commands it runs."""
 
 import json
+import os
 from io import BytesIO
 from pathlib import Path
 
@@ -30,7 +31,9 @@ class FakeSocket:
 def site(tmp_path: Path, monkeypatch):
     studio = ui.Studio(tmp_path / "videos")
     started: list[tuple[str, list[str]]] = []
-    monkeypatch.setattr(studio.job, "start", lambda label, args: started.append((label, args)))
+    monkeypatch.setattr(
+        studio.job, "start", lambda label, args, then=None: started.append((label, args))
+    )
     handler = ui.make_handler(studio, TOKEN)
 
     def ask(method, path, body=None, host="127.0.0.1:8765", token=TOKEN, extra=()):
@@ -287,10 +290,98 @@ def test_sound_flags_reach_the_videos_the_page_renders(tmp_path, monkeypatch):
     (folder / "plan.json").write_text("{}", encoding="utf-8")
     studio = ui.Studio(tmp_path / "videos", sound)
     started = []
-    monkeypatch.setattr(studio.job, "start", lambda label, args: started.append(args))
+    monkeypatch.setattr(studio.job, "start", lambda label, args, then=None: started.append(args))
     studio.act("render", {"slug": "demo"})
     studio.act("sample", {"slug": "demo"})
     studio.act("pictures", {"slug": "demo"})
     assert started[0][-len(sound) :] == sound
     assert started[1][-len(sound) :] == sound
     assert "--music" not in started[2]
+
+
+def test_a_free_voice_and_motion_can_be_picked(site, monkeypatch):
+    ask, started, folder = site
+    monkeypatch.setenv("STUDIO_TTS", "elevenlabs")
+    state = json.loads(ask("GET", "/api/state")[2])
+    assert (state["videos"][0]["voice"], state["videos"][0]["motion"]) == ("", "")
+    assert [v["name"] for v in state["voices"]] == ["", "kokoro"]
+    before = state["videos"][0]["video_cost"]
+
+    assert ask("POST", "/api/pick", {"slug": "gold", "voice": "kokoro"})[0] == 200
+    assert ask("POST", "/api/pick", {"slug": "gold", "motion": "layers"})[0] == 200
+    assert started == []  # only remembered
+    video = json.loads(ask("GET", "/api/state")[2])["videos"][0]
+    assert (video["voice"], video["motion"]) == ("kokoro", "layers")
+    assert video["video_cost"] <= before
+
+    # --voice= : a voice set up for ElevenLabs is not one Kokoro has.
+    flags = ["--tts", "kokoro", "--voice=", "--animate", "layers"]
+    ask("POST", "/api/render", {"slug": "gold"})
+    assert started[-1][1] == ["--from-plan", str(folder / "plan.json"), *flags]
+    ask("POST", "/api/sample", {"slug": "gold"})
+    assert started[-1][1][-5:] == flags
+    ask("POST", "/api/redo", {"slug": "gold", "scene": 1})
+    assert "--tts" not in started[-1][1]
+
+    assert ask("POST", "/api/pick", {"slug": "gold", "voice": "elevenlabs"})[0] == 400
+    assert ask("POST", "/api/pick", {"slug": "gold", "motion": ["kling"]})[0] == 400
+    (folder / ui.CHOICES).write_text('{"voice": "--check"}')
+    assert json.loads(ask("GET", "/api/state")[2])["videos"][0]["voice"] == ""
+
+
+def test_a_finished_video_is_checked_copied_and_written_up(site, monkeypatch):
+    ask, started, folder = site
+    for action in ("check", "phone", "posting"):
+        assert ask("POST", f"/api/{action}", {"slug": "gold"})[0] == 400  # no video yet
+
+    final = folder / "final.mp4"
+    final.write_bytes(b"x")
+    report = ui.ready.Report(final, facts="1080x1920", problems=["Too quiet"], notes=[])
+    monkeypatch.setattr(ui.ready, "check", lambda path: report)
+    assert ask("POST", "/api/check", {"slug": "gold"})[0] == 200
+
+    def shown():
+        return json.loads(ask("GET", "/api/state")[2])["videos"][0]
+
+    assert shown()["check"] == {"facts": "1080x1920", "problems": ["Too quiet"], "notes": []}
+    ask("POST", "/api/phone", {"slug": "gold"})
+    assert started[-1][1] == ["--phone-copy", str(folder)]
+    ask("POST", "/api/posting", {"slug": "gold"})
+    assert started[-1][1] == ["--posting-kit", str(folder)]
+
+    copy = folder / "final_phone.mp4"
+    copy.write_bytes(b"y")
+    (folder / "posting.md").write_text("# Gold")
+    os.utime(final, (1000, 1000))
+    assert shown()["phone"].startswith("/files/gold/final_phone.mp4?")
+    assert shown()["posting"] == "# Gold"
+    assert shown()["check"] is None  # that look was at an older file
+    os.utime(copy, (500, 500))
+    assert shown()["phone"] is None  # made from an older video
+
+
+def test_what_follows_a_command_counts_as_part_of_it():
+    import threading
+
+    job, go, ran = ui.Job(), threading.Event(), []
+
+    def after():
+        go.wait(10)
+        ran.append(True)
+
+    job.start("Help", ["--help"], then=after)
+    job.process.wait(60)
+    assert job.running() and job.state()["running"]
+    with pytest.raises(ui.Problem):
+        job.start("Another", ["--help"])
+    go.set()
+    for _ in range(200):
+        if not job.running():
+            break
+        threading.Event().wait(0.05)
+    assert ran == [True] and not job.state()["failed"]
+
+    job.start("Fails", ["--no-such-flag"], then=lambda: ran.append(False))
+    while job.running():
+        threading.Event().wait(0.05)
+    assert ran == [True] and job.state()["failed"]
