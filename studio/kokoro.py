@@ -115,7 +115,7 @@ def installed() -> bool:
 
 
 def ready(voice: str) -> None:
-    """Raise :class:`KokoroError` for a setup that would only fail once the pictures are paid for."""
+    """Raise :class:`KokoroError` if the voice step could not work, before pictures are paid for."""
     if not installed():
         raise KokoroError(INSTALL_HELP)
     language(voice)
