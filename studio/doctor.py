@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import List
 
 from pipeline import http_client
-from studio import kling, kokoro, local_models, media, visuals, voice
+from studio import kling, kokoro, layers, local_models, media, visuals, voice
 
 
 @dataclass
@@ -75,6 +75,16 @@ def _kokoro() -> Check:
     if missing:
         detail += f"; the first video downloads {missing} MB"
     return Check("voice", "kokoro", True, detail)
+
+
+def _layers() -> Check:
+    if not layers.installed():
+        return Check("motion", "layers", False, layers.INSTALL_HELP)
+    detail = "free, on this computer"
+    model = local_models.CUTOUT_MODEL
+    if not local_models.have(model):
+        detail += f"; the first video downloads {model.size // 1_000_000} MB"
+    return Check("motion", "layers", True, detail)
 
 
 def _kling() -> Check:
@@ -162,6 +172,9 @@ def run_checks(tts: str = "auto", images: str = "auto", animate: str = "auto") -
         ("images", img, images, "pollinations"),
         ("motion", motion, animate, "kenburns"),
     ):
+        if name == "layers":
+            checks.append(_layers())
+            continue
         free = asked == "auto" and name == free_name
         detail = "free stand-in; set KLING_API_KEY to use Kling" if free else "selected"
         checks.append(Check(stage, name, True, detail, stand_in=free))

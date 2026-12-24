@@ -78,7 +78,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--plan-only", action="store_true", help="write plan.json and stop")
     p.add_argument("--tts", default="auto", help="voice provider (default: auto)")
     p.add_argument("--images", default="auto", help="image provider (default: auto)")
-    p.add_argument("--animate", default="kenburns", help="kenburns | kling | fal | auto")
+    p.add_argument("--animate", default="kenburns", help="kenburns | layers | kling | fal | auto")
     p.add_argument(
         "--no-llm", action="store_true", help="no LLM: template script, rule-based prompts"
     )

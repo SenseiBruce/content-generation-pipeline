@@ -69,7 +69,7 @@ provider's pricing page (Kling again on 2026-12-23):
 | Images | OpenAI gpt-image-1 | $0.063 (medium quality, portrait) |
 | Images | Gemini 2.5 Flash Image | $0.039 |
 | Images | Kling Image 3.0 | $0.028 at 1K or 2K |
-| Motion | Ken Burns | free |
+| Motion | Ken Burns, moving layers | free |
 | Motion | fal Wan 2.2 | $0.08 per second at 720p, $0.04 at 480p |
 | Motion | Kling 3.0, audio off | $0.084 per second at 720p, $0.112 at 1080p (default), $0.42 at 4K |
 
