@@ -20,6 +20,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --song track.mp3 --song-hit 44   # drop on the big moment
     python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
+    python3 make_video.py --posting-kit data/videos/<slug>   # titles, captions, hashtags
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
 Outputs land in data/videos/<slug>/: final.mp4, clean.mp4 (no captions, for
@@ -43,7 +44,7 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import captions, characters, costs, own_picture, redo, script_check, song, storyboard
+from studio import captions, characters, costs, own_picture, redo, script_check, storyboard
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.music import MOODS
@@ -199,6 +200,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="words on the thumbnail (default: a short headline from the title)",
     )
     p.add_argument(
+        "--posting-kit",
+        type=Path,
+        metavar="FOLDER",
+        help="write titles, captions and hashtags for a finished video, and stop",
+    )
+    p.add_argument(
+        "--languages",
+        default="",
+        help="languages for --posting-kit, e.g. en,hi (the default) or en,hinglish",
+    )
+    p.add_argument(
         "--transition", type=float, default=None, help="crossfade seconds (0 = hard cuts)"
     )
     p.add_argument("--music", type=Path, help="music file, or a folder of mood folders")
@@ -232,6 +244,8 @@ def ui_sound(args: argparse.Namespace) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.song:
+        from studio import song
+
         if args.ui or args.music:
             other = "--ui" if args.ui else "--music"
             print(
@@ -274,6 +288,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.transition is not None:
         opts.transition = max(args.transition, 0.0)
+
+    if args.posting_kit:
+        from studio import posting
+
+        try:
+            page = posting.make(args.posting_kit, args.languages, use_llm=opts.use_llm)
+        except (MediaError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(page.read_text(encoding="utf-8"))
+        print(f"Saved in {page}")
+        return 0
 
     if args.export_timeline:
         from studio import export
