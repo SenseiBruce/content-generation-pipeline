@@ -114,6 +114,15 @@ def installed() -> bool:
     return find_spec("kokoro_onnx") is not None
 
 
+def ready(voice: str) -> None:
+    """Raise :class:`KokoroError` for a setup that would only fail once the pictures are paid for."""
+    if not installed():
+        raise KokoroError(INSTALL_HELP)
+    language(voice)
+    speed(os.getenv("STUDIO_VOICE_RATE", ""))
+    pronunciations()
+
+
 def cache_key(text: str) -> str:
     """How the names in ``text`` are said: what besides text, voice and rate changes the sound."""
     used = {name: say for name, say in pronunciations().items() if name in text}

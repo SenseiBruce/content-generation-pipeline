@@ -7,7 +7,7 @@ import wave
 import pytest
 
 import make_video
-from studio import costs, doctor, kokoro, local_models, voice
+from studio import costs, doctor, kokoro, local_models, run, voice
 
 
 class Samples(list):
@@ -159,3 +159,11 @@ def test_a_model_is_downloaded_once_and_checked(monkeypatch, tmp_path):
     with pytest.raises(local_models.ModelError, match="damaged"):
         local_models.fetch(other)
     assert [p.name for p in (tmp_path / "models").iterdir()] == ["m"]
+
+
+def test_a_missing_install_stops_before_any_picture_is_paid_for(monkeypatch, tmp_path):
+    monkeypatch.setattr(kokoro, "installed", lambda: False)
+    monkeypatch.setattr(run.visuals, "generate_image", lambda *a, **k: pytest.fail("paid"))
+    plan = run.plan_from_script("The light never sleeps.", use_llm=False)
+    with pytest.raises(run.MediaError, match="requirements-kokoro.txt"):
+        run.render(plan, tmp_path / "v", run.Options(tts="kokoro", images="placeholder"))

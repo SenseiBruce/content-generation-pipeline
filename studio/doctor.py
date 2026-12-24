@@ -64,13 +64,9 @@ def _elevenlabs() -> Check:
 
 
 def _kokoro() -> Check:
-    if not kokoro.installed():
-        return Check("voice", "kokoro", False, kokoro.INSTALL_HELP)
     name = os.getenv("STUDIO_VOICE") or voice.DEFAULT_VOICES["kokoro"]
     try:
-        kokoro.language(name)
-        kokoro.speed(os.getenv("STUDIO_VOICE_RATE", ""))
-        kokoro.pronunciations()
+        kokoro.ready(name)
     except kokoro.KokoroError as exc:
         return Check("voice", "kokoro", False, str(exc))
     needed = (local_models.KOKORO_MODEL, local_models.KOKORO_VOICES)
