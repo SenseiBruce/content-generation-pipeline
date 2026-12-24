@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
 
-from studio import costs, own_picture, run, visuals
+from studio import characters, costs, own_picture, run, visuals
 from studio.models import VideoPlan
 
 RECORD = "storyboard.json"
@@ -31,6 +31,7 @@ class Storyboard:
 def make(plan: VideoPlan, folder: Path, opts: run.Options, assets: Path) -> Storyboard:
     """Make (or reuse) one picture per scene and write the page."""
     own_picture.check(plan, assets)
+    characters.check(plan)
     assets.mkdir(parents=True, exist_ok=True)
     folder.mkdir(parents=True, exist_ok=True)
     run.save_plan(plan, folder)
@@ -38,7 +39,7 @@ def make(plan: VideoPlan, folder: Path, opts: run.Options, assets: Path) -> Stor
     rates = costs.load_rates()
     limit = opts.max_cost if opts.max_cost is not None else costs.max_cost_from_env()
     planned = [
-        costs.image_item("own" if s.own_picture else provider, s.id, plan.aspect_ratio, rates)
+        costs.image_item(costs.picture_provider(s, provider), s.id, plan.aspect_ratio, rates)
         for s in plan.scenes
     ]
     costs.check_budget(costs.summarize(planned, limit), limit)
@@ -102,6 +103,9 @@ def render_page(
         lines += [f'<p class="note">{k}: {html.escape(v)}</p>' for k, v in notes if v]
         if scene.own_picture:
             lines.append('<p class="note">Your own picture</p>')
+        if scene.stage:
+            moves = ", ".join(person.move for person in scene.stage.cast)
+            lines.append(f'<p class="note">3D characters: {moves}</p>')
         if scene.id in fallback:
             s = fallback[scene.id]
             lines.append(

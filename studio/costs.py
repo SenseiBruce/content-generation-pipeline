@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
-from studio.models import VideoPlan
+from studio.models import Scene, VideoPlan
 
 RATES_FILE = Path(__file__).resolve().parent / "rates.json"
 FAL_FPS = 16
@@ -236,6 +236,15 @@ def scene_seconds(narration: str, words_per_second: float = 2.6) -> float:
     return max(len(narration.split()) / words_per_second, 1.0) + 0.3
 
 
+def picture_provider(scene: Scene, provider: str) -> str:
+    """Who makes a scene's picture: you, the characters' own set, or the provider."""
+    if scene.own_picture:
+        return "own"
+    if scene.stage and scene.stage.set != "picture":
+        return "characters"
+    return provider
+
+
 def estimate(
     plan: VideoPlan, providers: Dict[str, str], rates: Optional[Dict[str, Any]] = None
 ) -> List[Item]:
@@ -246,9 +255,11 @@ def estimate(
         seconds = scene_seconds(scene.narration)
         chars = len(scene.narration)
         items.append(voice_item(providers["tts"], scene.id, chars, seconds, rates))
-        images = "own" if scene.own_picture else providers["images"]
+        images = picture_provider(scene, providers["images"])
         items.append(image_item(images, scene.id, plan.aspect_ratio, rates))
-        if providers.get("animate", "kenburns") != "kenburns":
+        if scene.stage:
+            items.append(motion_item("characters", scene.id, seconds, rates))
+        elif providers.get("animate", "kenburns") != "kenburns":
             items.append(motion_item(providers["animate"], scene.id, seconds, rates))
     return items
 

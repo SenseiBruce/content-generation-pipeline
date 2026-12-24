@@ -188,6 +188,61 @@ the scenes first" lists the scenes of a new script before any picture is drawn.
   when you change the picture. The picture is then sent to Kling or fal, and the
   first scene's to Gemini for the thumbnail if `GEMINI_API_KEY` is set.
 
+### 3D characters
+
+```bash
+pip install -r requirements-characters.txt                    # once; also needs Google Chrome
+python3 make_video.py my_script.txt --characters all          # every scene
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --characters 2,5
+python3 make_video.py --from-plan data/videos/<slug>/plan.json --characters off
+```
+
+3D people act out the scene instead of an AI picture. They are drawn on this
+computer, so those scenes cost $0 for picture and motion and nothing is sent
+anywhere. The people are the free half of Quaternius' Universal Base Characters
+(CC0: free to use and sell, no credit needed).
+
+`--characters` reads the move, team and place from the narration and writes a `stage`
+into each scene of `plan.json`. It is a guess; edit it there and render with `--from-plan`:
+
+```json
+"stage": {
+  "set": "pitch",
+  "shot": "auto",
+  "cast": [
+    {"move": "celebrate", "kit": "argentina", "number": 10, "beard": true},
+    {"move": "wave", "body": "woman", "kit": "casual", "hair": "long"}
+  ]
+}
+```
+
+| Setting | Choices |
+|---|---|
+| `move` | `stand`, `talk`, `think`, `walk`, `run`, `dribble`, `kick`, `save`, `celebrate`, `skypoint`, `despair`, `wave`, `clap`, `point` |
+| `kit` | `argentina`, `argentina_away`, `egypt`, `france`, `brazil`, `england`, `spain`, `germany`, `netherlands`, `portugal`, `croatia`, `keeper`, `referee`, `red`, `blue`, `white`, `casual`, `hoodie`, `office`, `dark` |
+| `body` | `man`, `woman` |
+| `skin` | `light`, `medium`, `tan`, `brown`, `dark` |
+| `hair` | man: `parted`, `buzzed`, `bald`; woman: `long`, `buns`, `buzzed`, `bald` |
+| `hair_colour` | `black`, `brown`, `light_brown`, `blonde`, `red`, `grey` |
+| `set` | `pitch`, `pitch_day`, `studio`, `picture` |
+| `shot` | `auto`, `full`, `medium`, `close`, `low`, `side`, `behind`, `goal`, `orbit`, `wide` |
+
+Also `number` (0 to 99), `beard`, `face` (degrees: 0 looks at the camera, 90 right,
+180 away), `x` and `z` (metres right and towards the camera) for each person, and
+`colour` for the studio. A scene takes up to six people.
+
+* `"set": "picture"`, or a scene with your own picture, puts the people in front of
+  that picture. An AI picture costs its usual price.
+* Kits are team colours only, with no crests or sponsors. Add one in
+  `studio/stage/wardrobe.json`.
+* The models have no face bones, so mouths and eyes don't move. The moves are
+  general ones: a dive, not a copy of one famous save.
+* The same stage always gives the same clip, so `--redo` refuses these scenes. Change
+  the stage instead.
+* Chrome is used if installed, else `playwright install chromium`. `STUDIO_BROWSER`
+  names another browser. With no graphics card, one full-size scene takes about a minute.
+* `scripts/build_characters.py <zip>` makes the models again from Quaternius' zip.
+
 ### Making one scene again
 
 ```bash
