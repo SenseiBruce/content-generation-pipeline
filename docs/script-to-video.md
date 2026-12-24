@@ -313,6 +313,22 @@ Every look but `classic` uses a font that comes with macOS. `classic` asks for
 Montserrat ExtraBold, which has to be installed. Where a font is missing, FFmpeg
 uses another one, so the letters differ but the captions are still there.
 
+### Is it ready to post?
+
+```bash
+python3 make_video.py --ready data/videos/<slug>          # a finished video
+python3 make_video.py --ready ~/Movies/*.mp4              # any videos, several at once
+```
+
+Watches each video once (about 10 seconds for a one-minute reel) and lists what a
+viewer or the app would trip on. `FIX` means don't post it yet: it opens on black or
+goes black, has no sound or is too quiet, isn't upright, runs over 3 minutes, the sound
+and picture end at different times, or iPhones can't play the file. `note` is worth
+knowing, such as a stretch where nothing moves, or a length over a minute, where
+YouTube blocks a Short that has a famous song on it. Nothing is changed, and the exit
+code is 1 when anything needs fixing. It can't judge the story, the facts or whether
+a picture looks right.
+
 ### A small copy for your phone
 
 ```bash
