@@ -1,6 +1,7 @@
 """The studio in a browser: paste a script, look at the pictures, make the video.
 
     python3 make_video.py --ui
+    python3 make_video.py --ui --music tracks/ --sfx effects/
 
 A small local server (standard library only) around the same commands as the
 terminal. Each button runs ``make_video.py`` as its own process, one at a time,
@@ -103,8 +104,9 @@ class Job:
 
 
 class Studio:
-    def __init__(self, out: Path):
+    def __init__(self, out: Path, sound: Optional[List[str]] = None):
         self.out = out.resolve()
+        self.sound = sound or []  # music and effects flags for every video it renders
         self.job = Job()
 
     # ── What the page shows ──────────────────────────────────────────────
@@ -185,9 +187,11 @@ class Studio:
             folder = self.folder(str(body.get("slug", "")))
             plan = ["--from-plan", str(folder / "plan.json")]
             if action == "sample":
-                self.job.start("Making a sample of the first scene", [*plan, "--sample", "1"])
+                self.job.start(
+                    "Making a sample of the first scene", [*plan, "--sample", "1", *self.sound]
+                )
             elif action == "render":
-                self.job.start("Making the video", plan)
+                self.job.start("Making the video", [*plan, *self.sound])
             elif action == "pictures":
                 self.job.start("Drawing the missing pictures", [*plan, "--storyboard"])
             else:
@@ -418,8 +422,10 @@ def make_handler(studio: Studio, token: str) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(out: Path, port: int = 8765, open_browser: bool = True) -> int:
-    studio = Studio(out)
+def serve(
+    out: Path, port: int = 8765, open_browser: bool = True, sound: Optional[List[str]] = None
+) -> int:
+    studio = Studio(out, sound)
     handler = make_handler(studio, secrets.token_urlsafe(24))
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), handler)

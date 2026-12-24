@@ -139,6 +139,9 @@ already paid for. `--max-cost` applies to the sample's own cost.
 python3 make_video.py --ui
 ```
 
+To have the page's videos use your sound, start it with `--music` and `--sfx`
+(and `--mood` if you like): `make_video.py --ui --music tracks/ --sfx effects/`.
+
 Opens a page where you paste a script and draw its pictures, try another picture
 for a scene or say what it should show, make a sample of the first scene, and
 then make the whole video, with its price on the button. It runs the same

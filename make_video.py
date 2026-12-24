@@ -201,12 +201,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def ui_sound(args: argparse.Namespace) -> list[str]:
+    """The sound flags the --ui page passes on to each video it renders."""
+    flags = []
+    for name, path in (("--music", args.music), ("--sfx", args.sfx)):
+        if path:  # the page runs its commands from the repo, so make paths absolute
+            flags += [name, str(path.resolve())]
+    if args.music:
+        flags += ["--music-volume", str(args.music_volume)]
+    if args.mood:
+        flags += ["--mood", args.mood]
+    return flags
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.ui:
         from studio import ui
 
-        return ui.serve(args.out, args.port)
+        return ui.serve(args.out, args.port, sound=ui_sound(args))
     if args.sample is not None and args.sample < 1:
         print("error: --sample needs a number of scenes, 1 or more", file=sys.stderr)
         return 2
