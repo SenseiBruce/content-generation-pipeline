@@ -195,6 +195,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--music", type=Path, help="music file, or a folder of mood folders")
     p.add_argument("--mood", choices=MOODS, default="", help="mood for a --music folder")
+    p.add_argument("--sfx", type=Path, help="folder of sound files for the script's SFX cues")
     p.add_argument("--music-volume", type=float, default=0.12)
     p.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output root folder")
     return p.parse_args(argv)
@@ -222,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         music=args.music,
         music_volume=args.music_volume,
         mood=args.mood,
+        sfx=args.sfx,
         thumbnail=not args.no_thumbnail,
         cta=args.cta,
         thumb_text=args.thumb_text,

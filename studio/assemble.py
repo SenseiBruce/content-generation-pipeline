@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from studio.media import concat_file, measure_loudness, probe_duration, run_ffmpeg
+from studio.sfx import Effect
 
 FPS = 30
 GAP = float(os.getenv("STUDIO_SCENE_GAP", "0.35"))
@@ -31,6 +32,7 @@ TRANSITION = float(os.getenv("STUDIO_TRANSITION_SECONDS", "0.4"))
 LOUDNESS_TARGET = -14.0  # LUFS; YouTube turns louder uploads down to this
 TRUE_PEAK = -1.5
 LOUDNESS_RANGE = 11.0
+SFX_VOLUME = 0.5
 DUCK = (
     "sidechaincompress=threshold=0.005:ratio=8:attack=20:release=400"  # about -12 dB under speech
 )
@@ -162,9 +164,47 @@ def duck_music() -> bool:
     return os.getenv("STUDIO_MUSIC_DUCK", "1").strip().lower() not in ("0", "off", "no", "false")
 
 
+def add_effects(mixed: Path, out: Path, effects: Sequence[Effect]) -> Path:
+    """Overlay each sound effect at its start time, keeping the length of ``mixed``."""
+    inputs = ["-i", str(mixed)]
+    chains = []
+    for i, effect in enumerate(effects, 1):
+        inputs += ["-i", str(effect.path)]
+        chains.append(
+            f"[{i}:a]aresample=48000,volume={SFX_VOLUME},"
+            f"adelay={int(effect.start * 1000)}:all=1[e{i}]"
+        )
+    labels = "".join(f"[e{i}]" for i in range(1, len(effects) + 1))
+    graph = ";".join(chains) + (
+        f";[0:a]{labels}amix=inputs={len(effects) + 1}:duration=first:normalize=0[a]"
+    )
+    run_ffmpeg(
+        inputs
+        + ["-filter_complex", graph, "-map", "[a]", "-ac", "2", "-ar", "48000"]
+        + ["-c:a", "pcm_s16le", str(out)]
+    )
+    return out
+
+
 def mix_audio(
-    voice: Path, out: Path, music: Optional[Path] = None, music_volume: float = 0.12
+    voice: Path,
+    out: Path,
+    music: Optional[Path] = None,
+    music_volume: float = 0.12,
+    effects: Sequence[Effect] = (),
 ) -> Path:
+    """Voice plus optional looping music and sound effects, as WAV."""
+    if not effects:
+        return _mix_music(voice, out, music, music_volume)
+    bed = out.with_name(f".{out.stem}_bed.wav")
+    try:
+        _mix_music(voice, bed, music, music_volume)
+        return add_effects(bed, out, effects)
+    finally:
+        bed.unlink(missing_ok=True)
+
+
+def _mix_music(voice: Path, out: Path, music: Optional[Path], music_volume: float) -> Path:
     """Voice plus optional looping music (faded out, ducked under the voice) as WAV."""
     total = probe_duration(voice)
     if not music:
@@ -207,6 +247,7 @@ def mux(
     music: Optional[Path] = None,
     music_volume: float = 0.12,
     report: Optional[Dict[str, Any]] = None,
+    effects: Sequence[Effect] = (),
 ) -> Path:
     """Picture + mixed soundtrack, normalised to the loudness target.
 
@@ -215,7 +256,7 @@ def mux(
     total = probe_duration(voice)
     mixed = out.with_name(f".{out.stem}_mix.wav")
     try:
-        mix_audio(voice, mixed, music, music_volume)
+        mix_audio(voice, mixed, music, music_volume, effects)
         target = loudness_target()
         measured = (
             measure_loudness(mixed, target, TRUE_PEAK, LOUDNESS_RANGE)

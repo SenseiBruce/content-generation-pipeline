@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Automatic sound effects: `make_video.py --sfx <folder>` matches the script's SFX cues to your sound files by name and mixes them in at the start of each scene. Off unless the flag is given.
 - Music by mood: `make_video.py --music <folder>` picks a track from `tense/`, `triumphant/`, `emotional/` or `calm/` to suit the narration (`--mood` overrides), and records it in `timeline.json`. A single file works as before.
 - `run_pipeline.py --from-pulse pulse.md` makes a finance Short from a TradeMind "Copy Market Pulse" file instead of RSS news, and adds "Educational only, not investment advice." to its description.
 - Your own picture for any scene: `make_video.py --from-plan <plan.json> --picture 3=photo.jpg`, or "Use my own picture" on a scene in the `--ui` page. It costs $0 in every price and limit, is turned upright and fitted to the video's shape, is kept in the video's folder across renders and `--fresh`, and gets a new motion clip when it changes. `--remove-picture 3` goes back to the AI picture. The page can also show a new script's scenes before any picture is drawn. See `docs/script-to-video.md`, "Using your own picture".
