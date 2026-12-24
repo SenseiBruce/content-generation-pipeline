@@ -284,6 +284,18 @@ the choice under `music`. Only add tracks licensed for every place you post.
 python3 make_video.py my_script.txt --music ~/music
 ```
 
+### Sound effects
+
+`--sfx <folder>` places the script's SFX cues for you. Name each file for its
+sound (`door-slam.wav`, `crowd cheer.mp3`). A cue takes the file sharing the
+most words with it and plays at the start of its scene; cues with no match are
+left for the editor pass. `timeline.json` lists what was placed under
+`sfx_placed`. The effects are in `clean.mp4` too, so don't add them twice.
+
+```bash
+python3 make_video.py my_script.txt --sfx ~/sounds
+```
+
 ### Sound level
 
 Every render brings the soundtrack to -14 LUFS with peaks under -1.5 dB, the

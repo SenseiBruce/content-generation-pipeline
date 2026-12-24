@@ -34,6 +34,7 @@ from studio import (
     music,
     own_picture,
     script_check,
+    sfx,
     thumbnail,
     visuals,
     voice,
@@ -64,6 +65,7 @@ class Options:
     music: Optional[Path] = None
     music_volume: float = 0.12
     mood: str = ""  # for a music folder; empty = read it from the narration
+    sfx: Optional[Path] = None  # folder of sound files matched to the script's SFX cues
     workers: int = 4
     thumbnail: bool = True  # write thumbnail.jpg from the first scene's image
     cta: str = ""  # optional call-to-action badge on the thumbnail
@@ -248,6 +250,10 @@ def render(
         track, mood = music.choose(opts.music, story, seed=plan.title, mood=opts.mood)
     except ValueError as exc:
         raise MediaError(str(exc)) from exc
+    try:
+        sounds = sfx.library(opts.sfx) if opts.sfx else []
+    except ValueError as exc:
+        raise MediaError(str(exc)) from exc
     if track and mood:
         log.info("Music: %s (%s)", track.name, mood)
 
@@ -360,8 +366,18 @@ def render(
         [Path(a.path) for a in audios], lengths, work, folder / "voiceover.wav"
     )
     loudness: Dict[str, Any] = {}
+    effects = sfx.place([s.sfx for s in plan.scenes], starts, sounds)
+    if sounds:
+        cues = sum(len(s.sfx) for s in plan.scenes)
+        log.info("Sound effects: placed %d of %d cues", len(effects), cues)
     clean = assemble.mux(
-        silent, voiceover, folder / "clean.mp4", track, opts.music_volume, report=loudness
+        silent,
+        voiceover,
+        folder / "clean.mp4",
+        track,
+        opts.music_volume,
+        report=loudness,
+        effects=effects,
     )
 
     words = captions.absolute_words(audios, starts)
@@ -414,6 +430,9 @@ def render(
                 "stand_ins": stand_ins,
                 "loudness": loudness,
                 "music": {"file": track.name, "mood": mood} if track else None,
+                "sfx_placed": [
+                    {"file": e.path.name, "start": e.start, "cue": e.cue} for e in effects
+                ],
                 "cost": {k: v for k, v in spent.items() if k != "max_cost"},
                 "scenes": [
                     SceneTiming(
