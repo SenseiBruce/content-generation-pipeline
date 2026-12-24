@@ -8,6 +8,8 @@ Providers (pick with ``--tts`` or ``STUDIO_TTS``):
                  character timings that are turned into word timings. Each scene
                  is sent with the lines around it, so the tone carries over.
 * ``openai``     ``gpt-4o-mini-tts``. Needs ``OPENAI_API_KEY``.
+* ``kokoro``     Kokoro-82M on this computer. Free, no key, works offline once its model
+                 is downloaded. Needs ``requirements-kokoro.txt``. See ``studio/kokoro.py``.
 * ``voicebox``   The Voicebox (Qwen3-TTS) server the news pipeline already uses,
                  including cloned voice profiles. Needs ``VOICEBOX_PROFILE_ID``.
 * ``silent``     Silence of the right length. For offline tests and dry runs.
@@ -35,6 +37,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from pipeline import http_client
+from studio import kokoro
 from studio.media import probe_duration, run_ffmpeg, short_hash
 from studio.models import SceneAudio, WordTiming
 
@@ -42,6 +45,7 @@ DEFAULT_VOICES = {
     "edge": "en-US-AndrewMultilingualNeural",
     "elevenlabs": "JBFqnCBsd6RMkjVDRZzb",
     "openai": "onyx",
+    "kokoro": "bm_george",
     "voicebox": "",
     "silent": "",
 }
@@ -213,6 +217,11 @@ def _voicebox(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     return None
 
 
+def _kokoro(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    kokoro.speak(text, voice, out)
+    return None
+
+
 def _silent(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     duration = max(len(text.split()) / WORDS_PER_SECOND, 1.0)
     run_ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", f"{duration:.2f}", str(out)])
@@ -223,6 +232,7 @@ PROVIDERS: Dict[str, Tuple[Callable[[str, str, Path], Optional[List[WordTiming]]
     "edge": (_edge, "mp3"),
     "elevenlabs": (_elevenlabs, "mp3"),
     "openai": (_openai, "mp3"),
+    "kokoro": (_kokoro, "wav"),
     "voicebox": (_voicebox, "wav"),
     "silent": (_silent, "wav"),
 }
@@ -341,6 +351,8 @@ def synthesize(
             "VOICEBOX_API_URL",
         )
     ]
+    if provider == "kokoro":
+        settings.append(kokoro.cache_key(spoken))
     key = short_hash(provider, voice, spoken, *settings)
     out = out_dir / f"voice_{scene_id:02d}_{key}.{ext}"
     meta = out.with_suffix(".json")

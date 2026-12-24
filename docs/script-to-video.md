@@ -51,7 +51,7 @@ script.txt ─▶ parse ─▶ art direct ─▶ voice ─┐
 |---|---|---|---|
 | Parse script into scenes | `studio/parser.py` | rules (labels, tables, prose, JSON) | — |
 | Art direction (style guide + per-scene image & motion prompts) | `studio/director.py` | OpenRouter `gpt-4o` if `OPENROUTER_API_KEY` | rule-based prompts |
-| Voiceover + word timings | `studio/voice.py` | Edge neural voices (free) | ElevenLabs, OpenAI `gpt-4o-mini-tts`, Voicebox/Qwen3-TTS, silent |
+| Voiceover + word timings | `studio/voice.py` | Edge neural voices (free) | ElevenLabs, OpenAI `gpt-4o-mini-tts`, Kokoro (on this computer), Voicebox/Qwen3-TTS, silent |
 | Images | `studio/visuals.py`, `studio/kling.py` | first provider with a key: Kling → Runware → fal FLUX → OpenAI `gpt-image-1` → Gemini; else Pollinations (free) | placeholder |
 | Motion | `studio/visuals.py`, `studio/kling.py`, `studio/assemble.py` | Kling image-to-video if keyed, else fal (Wan 2.2) if keyed, else Ken Burns (local FFmpeg) | — |
 | Timing & assembly | `studio/assemble.py` | scene = narration + 0.35s; 0.4s crossfades kept in sync | hard cuts |
@@ -187,6 +187,59 @@ the scenes first" lists the scenes of a new script before any picture is drawn.
 * With AI motion the scene still needs a clip, at the usual price, and a new one
   when you change the picture. The picture is then sent to Kling or fal, and the
   first scene's to Gemini for the thumbnail if `GEMINI_API_KEY` is set.
+
+### Free voice on your computer
+
+```bash
+pip install -r requirements-kokoro.txt                        # once
+python3 make_video.py my_script.txt --tts kokoro
+python3 make_video.py my_script.txt --tts kokoro --voice hm_omega   # Hindi
+```
+
+Kokoro is the narrator of the painted story reels. It costs $0, needs no key and
+sends nothing anywhere. The first video downloads the model (350 MB, kept in
+`~/.cache/content-studio`; `STUDIO_MODELS_DIR` moves it); after that it works
+offline. `--check --tts kokoro` says whether it is ready.
+
+| Voices | |
+|---|---|
+| British | `bm_george` (default), `bm_fable`, `bm_lewis`, `bm_daniel`, `bf_emma`, `bf_isabella` |
+| American | `am_michael`, `am_fenrir`, `am_puck`, `af_heart`, `af_bella` |
+| Hindi (script in Devanagari) | `hm_omega`, `hm_psi`, `hf_alpha`, `hf_beta` |
+
+Spanish, French, Italian and Portuguese voices work too. `STUDIO_VOICE_RATE=-8%`
+slows it down.
+
+It guesses at foreign names. To fix one, put it in a file and set
+`STUDIO_PRONOUNCE=my_names.json`:
+
+```json
+{"Goycochea": "Goy-co-chay-ah", "Di María": "/di məɹˈiːə/"}
+```
+
+Between slashes is phonetic spelling (IPA); anything else is read as written. Only
+the voice changes: captions keep the script's spelling, and only scenes that say a
+changed name are voiced again. Kokoro gives no word times, so captions are timed by
+word length; `pip install faster-whisper` measures them instead.
+
+### Moving layers
+
+```bash
+pip install -r requirements-layers.txt                        # once
+python3 make_video.py my_script.txt --animate layers
+```
+
+Whoever is in front of the picture is cut out, the hole behind is filled in, and
+the two move at different speeds, so a still looks like a camera gliding through
+the scene. It costs $0 and nothing is sent anywhere. The first video downloads the
+cut-out model (180 MB, kept in `~/.cache/content-studio`). It works on AI pictures
+and on your own (`--picture`), at about 10 seconds a scene.
+
+* It needs something clearly in front: a person, a ball, a hand. A wide landscape
+  or a crowd gets the slow zoom instead, and the end of the run says which scenes did.
+* People stay still, as in a cut-out. For moving arms and legs use Kling or 3D characters.
+* The same picture always gives the same clip. For another one, `--redo` the picture.
+* To see the cut-outs, open `assets/layer_*_front.png` and `layer_*_back.png`.
 
 ### 3D characters
 

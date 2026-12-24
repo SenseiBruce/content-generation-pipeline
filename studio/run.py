@@ -32,6 +32,8 @@ from studio import (
     costs,
     director,
     export,
+    kokoro,
+    layers,
     music,
     own_picture,
     script_check,
@@ -59,7 +61,7 @@ class Options:
     tts: str = "auto"
     voice: str = ""
     images: str = "auto"
-    animate: str = "auto"  # kenburns | kling | fal; auto = kling, then fal, else kenburns
+    animate: str = "auto"  # kenburns | layers | kling | fal; auto = kling, then fal, else kenburns
     use_llm: bool = True
     captions: bool = True
     transition: float = assemble.TRANSITION
@@ -279,6 +281,16 @@ def render(
     costs.check_budget(planned, max_cost)
     # Captions are burned in last; find out now, not after paying for every scene.
     captions.pick_look(plan.caption_look)
+    if tts == "kokoro":
+        try:
+            kokoro.ready(opts.voice or voice.DEFAULT_VOICES[tts])
+        except kokoro.KokoroError as exc:
+            raise MediaError(str(exc)) from exc
+    if animator == "layers":
+        try:
+            layers.ready()
+        except layers.LayersError as exc:
+            raise MediaError(str(exc)) from exc
     if opts.captions and not can_burn_captions():
         raise MediaError(NO_CAPTIONS_HELP)
     # A file that is still here, unchanged, afterwards was reused from the cache. One the

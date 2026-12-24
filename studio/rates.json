@@ -3,6 +3,7 @@
   "voice": {
     "edge": {"unit": "1k_chars", "price": 0.0, "note": "free"},
     "silent": {"unit": "1k_chars", "price": 0.0},
+    "kokoro": {"unit": "1k_chars", "price": 0.0, "note": "runs on your own machine"},
     "voicebox": {"unit": "1k_chars", "price": 0.0, "note": "runs on your own machine"},
     "elevenlabs": {"unit": "1k_chars", "price": 0.08, "note": "Multilingual v2/v3 API price"},
     "elevenlabs-flash": {"unit": "1k_chars", "price": 0.04, "note": "Flash and Turbo models"},
@@ -22,6 +23,7 @@
   "motion": {
     "kenburns": {"unit": "second", "price": 0.0, "note": "local zoom and pan"},
     "characters": {"unit": "second", "price": 0.0, "note": "3D characters, drawn on your own machine"},
+    "layers": {"unit": "second", "price": 0.0, "note": "moving layers, made on your own machine"},
     "fal-720p": {"unit": "second", "price": 0.08, "note": "Wan 2.2 A14B image-to-video, 16 frames per billed second"},
     "fal-480p": {"unit": "second", "price": 0.04, "note": "Wan 2.2 A14B image-to-video"},
     "kling-720p": {"unit": "second", "price": 0.084, "note": "Kling 3.0, audio off"},

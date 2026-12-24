@@ -1,0 +1,4 @@
+# Only for moving layers (make_video.py --animate layers): cuts out the front of a picture.
+#   pip install -r requirements-layers.txt
+numpy==2.4.6
+onnxruntime==1.32.0

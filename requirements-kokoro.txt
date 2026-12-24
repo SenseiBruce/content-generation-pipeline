@@ -1,0 +1,3 @@
+# Only for the free voice that runs on your computer (make_video.py --tts kokoro).
+#   pip install -r requirements-kokoro.txt      (Python 3.11 to 3.13)
+kokoro-onnx==0.6.1
