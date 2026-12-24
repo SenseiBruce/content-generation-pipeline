@@ -270,3 +270,27 @@ def test_stopping_does_not_start_waiting_scenes():
             threading.Timer(0.1, go.set).start()
             raise KeyboardInterrupt
     assert begun == [0]
+
+
+def test_sound_flags_reach_the_videos_the_page_renders(tmp_path, monkeypatch):
+    import make_video
+
+    monkeypatch.chdir(tmp_path)
+    sound = make_video.ui_sound(
+        make_video.parse_args(["--ui", "--music", "tracks", "--sfx", "fx", "--mood", "calm"])
+    )
+    assert sound[:4] == ["--music", str(tmp_path / "tracks"), "--sfx", str(tmp_path / "fx")]
+    assert sound[-2:] == ["--mood", "calm"]
+
+    folder = tmp_path / "videos" / "demo"
+    folder.mkdir(parents=True)
+    (folder / "plan.json").write_text("{}", encoding="utf-8")
+    studio = ui.Studio(tmp_path / "videos", sound)
+    started = []
+    monkeypatch.setattr(studio.job, "start", lambda label, args: started.append(args))
+    studio.act("render", {"slug": "demo"})
+    studio.act("sample", {"slug": "demo"})
+    studio.act("pictures", {"slug": "demo"})
+    assert started[0][-len(sound) :] == sound
+    assert started[1][-len(sound) :] == sound
+    assert "--music" not in started[2]

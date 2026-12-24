@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `make_video.py --ui --music <folder> --sfx <folder>` now applies the sound to videos made from the page; before, those flags were ignored with `--ui`.
 - Automatic sound effects: `make_video.py --sfx <folder>` matches the script's SFX cues to your sound files by name and mixes them in at the start of each scene. Off unless the flag is given.
 - Music by mood: `make_video.py --music <folder>` picks a track from `tense/`, `triumphant/`, `emotional/` or `calm/` to suit the narration (`--mood` overrides), and records it in `timeline.json`. A single file works as before.
 - `run_pipeline.py --from-pulse pulse.md` makes a finance Short from a TradeMind "Copy Market Pulse" file instead of RSS news, and adds "Educational only, not investment advice." to its description.
