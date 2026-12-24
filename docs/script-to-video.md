@@ -470,6 +470,27 @@ licensed by adding it inside Instagram or YouTube, not by being in the uploaded
 file. YouTube also blocks a Short over 60 seconds that has a copyright claim, and
 the note warns when a video is too long.
 
+### Chord reels: glowing lines that play music
+
+`chord_reel.py` turns a chord progression into a vertical reel. Each note of the harmony
+is a glowing line that glides to the next chord, and the synth sound plays exactly what is
+drawn. Free, on your own computer.
+
+```bash
+pip install -r requirements-chords.txt
+python3 chord_reel.py "Am Fmaj7 C G/B Am Fmaj7 Dm7 E7 Am*2" --bpm 68 --title "Midnight train home" -o reel.mp4
+python3 chord_reel.py "D Em Bm G" --colours ember --still 8 -o look.jpg   # one frame first
+```
+
+`D*2` lasts twice as long, `G/B` puts B in the bass, and `Em=E2,E4,G4,B4,E5` sets the five
+notes yourself. Otherwise the notes are chosen so that every line moves as little as it
+can. `--colours` is `midnight`, `violet`, `ember` or `forest`; `--handle` puts your @name
+under the chord. The opening fall takes one chord, so ten chords at the usual 65 beats a
+minute make about 40 seconds.
+
+The sound is made from the chords alone, with no recording in it. Playing a famous song's
+melody is still using that song, so add the song inside the app if you want it heard.
+
 ### Sound effects
 
 `--sfx <folder>` places the script's SFX cues for you. Name each file for its

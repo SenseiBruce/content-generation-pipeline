@@ -103,7 +103,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.lock
           pip install -r requirements-dev.txt
-          pip install -r requirements-characters.txt
+          pip install -r requirements-characters.txt -r requirements-chords.txt
       - name: Install FFmpeg
         run: |
           sudo apt-get update -q
@@ -111,7 +111,7 @@ jobs:
       - name: Test the page
         env:
           STUDIO_TEST_BROWSER: chrome
-        run: pytest tests/test_studio_page_browser.py tests/test_studio_characters.py
+        run: pytest tests/test_studio_page_browser.py tests/test_studio_characters.py tests/test_studio_chords.py
 
   voice:
     # Speaks a real line with the free Kokoro voice and cuts out a real shape for

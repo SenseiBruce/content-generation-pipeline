@@ -1,0 +1,222 @@
+<!doctype html>
+<meta charset="utf-8" />
+<canvas id="c"></canvas>
+<script>
+  // Draws a chord reel at any moment. studio/chords.py makes the spec and films it.
+  const FONT = "Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const soft = document.createElement("canvas"); // the wide glow, at quarter size
+  const softCtx = soft.getContext("2d");
+  const back = document.createElement("canvas");
+  let S, W, H, playhead, speed, yOf;
+
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const random = (n) => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  // The same curve as _curve in chords.py, so what you see is what you hear.
+  function pitch(moves, t) {
+    let p = moves[0][2];
+    for (const [start, land, before, after] of moves) {
+      if (t <= start) break;
+      const u = clamp((t - start) / (land - start), 0, 1);
+      p += (after - before) * u * u * (3 - 2 * u);
+    }
+    return p;
+  }
+
+  function load(spec) {
+    S = spec;
+    [W, H] = spec.size;
+    canvas.width = back.width = W;
+    canvas.height = back.height = H;
+    soft.width = W / 4;
+    soft.height = H / 4;
+    playhead = W * 0.35;
+    speed = (W * 0.484 * S.chords.length) / (S.seconds - S.chords[0].land);
+    speed = clamp(speed, 90, 420); // pixels a second
+
+    // The notes sit between 40% and 82% of the height, clear of the app's own buttons.
+    const all = S.voices.flatMap((v) => v.map((m) => m[3]));
+    const low = Math.min(...all);
+    const high = Math.max(...all);
+    const step = Math.min(H * 0.0115, (H * 0.42) / Math.max(1, high - low));
+    const middle = H * 0.61;
+    yOf = (p) => Math.max(H * 0.28, middle - (p - (low + high) / 2) * step);
+
+    const b = back.getContext("2d");
+    const g = b.createRadialGradient(W / 2, H * 0.36, 0, W / 2, H * 0.36, H * 0.75);
+    g.addColorStop(0, S.colours.back[0]);
+    g.addColorStop(1, S.colours.back[1]);
+    b.fillStyle = g;
+    b.fillRect(0, 0, W, H);
+    // A little grain, or the dark gradient shows bands once it is compressed.
+    const px = b.getImageData(0, 0, W, H);
+    for (let i = 0; i < px.data.length; i += 4) {
+      const n = (random(i) - 0.5) * 5;
+      for (let k = 0; k < 3; k++) px.data[i + k] += n;
+    }
+    b.putImageData(px, 0, 0);
+  }
+
+  const colour = (v) => S.colours.lines[S.voices.length - 1 - v]; // voices go bass first
+  const xAt = (when, t) => playhead + (when - t) * speed;
+
+  function path(c, moves, t) {
+    const from = Math.max(0, t - playhead / speed - 0.1);
+    const to = Math.min(S.seconds, t + (W - playhead) / speed + 0.1);
+    c.beginPath();
+    for (let when = from; ; when += 4 / speed) {
+      const at = Math.min(when, to);
+      c.lineTo(xAt(at, t), yOf(pitch(moves, at)));
+      if (at >= to) break;
+    }
+  }
+
+  function text(words, x, y, size, weight, fill, align = "center") {
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    ctx.textAlign = align;
+    ctx.fillStyle = fill;
+    ctx.fillText(words, x, y);
+  }
+
+  function fitted(words, y, size, weight, fill) {
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    const wide = ctx.measureText(words).width;
+    text(words, W / 2, y, Math.min(size, (size * W * 0.84) / wide), weight, fill);
+  }
+
+  function sparks(moves, v, t) {
+    const rate = 42;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = colour(v);
+    for (let i = Math.max(0, Math.ceil((t - 1.1) * rate)); i <= t * rate; i++) {
+      const born = i / rate;
+      const age = t - born;
+      const seed = i * 7 + v * 1009;
+      const life = 0.35 + 0.75 * random(seed);
+      if (age > life) continue;
+      const vx = -60 - 130 * random(seed + 1);
+      const vy = -70 + 130 * random(seed + 2);
+      const y0 = yOf(pitch(moves, born));
+      const x = playhead + vx * age;
+      const y = y0 + vy * age + 130 * age * age;
+      const fall = vy + 260 * age;
+      ctx.globalAlpha = 0.9 * (1 - age / life);
+      ctx.lineWidth = 1.5 + 2.5 * random(seed + 3);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - vx * 0.05, y - fall * 0.05);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(t) {
+    let now = -1;
+    while (now + 1 < S.chords.length && S.chords[now + 1].land <= t) now++;
+    const since = now < 0 ? 9 : t - S.chords[now].land;
+    const hit = Math.exp(-since / 0.35); // 1 as a chord lands, then dying away
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(back, 0, 0);
+
+    // Where each chord lands.
+    const top = H * 0.258;
+    const bottom = H * 0.855;
+    S.chords.forEach((chord, i) => {
+      const x = xAt(chord.land, t);
+      if (x < -60 || x > W + 10) return;
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(x - 1, top, 2, bottom - top);
+      // The name keeps clear of the playhead's own space.
+      text(chord.name, x + 10, top - 10, 28, 500, "rgba(255,255,255,0.7)", "left");
+    });
+
+    // Lines: a wide soft glow, a tight glow, the colour, a pale core.
+    softCtx.setTransform(1, 0, 0, 1, 0, 0);
+    softCtx.clearRect(0, 0, soft.width, soft.height);
+    softCtx.setTransform(0.25, 0, 0, 0.25, 0, 0);
+    softCtx.filter = "blur(5px)";
+    S.voices.forEach((moves, v) => {
+      path(softCtx, moves, t);
+      softCtx.strokeStyle = softCtx.fillStyle = colour(v);
+      softCtx.lineWidth = 16;
+      softCtx.stroke();
+      softCtx.beginPath();
+      softCtx.arc(playhead, yOf(pitch(moves, t)), 24 + 26 * hit, 0, 7);
+      softCtx.fill();
+    });
+    softCtx.filter = "none";
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(soft, 0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.lineJoin = "round";
+    S.voices.forEach((moves, v) => {
+      path(ctx, moves, t);
+      ctx.strokeStyle = colour(v);
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillRect(playhead - 1.5, top, 3, bottom - top + 16);
+
+    ctx.globalCompositeOperation = "lighter";
+    S.voices.forEach((moves, v) => sparks(moves, v, t));
+    ctx.globalCompositeOperation = "source-over";
+    S.voices.forEach((moves, v) => {
+      const y = yOf(pitch(moves, t));
+      ctx.fillStyle = colour(v);
+      ctx.beginPath();
+      ctx.arc(playhead, y, 13 + 5 * hit, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.6 * hit})`;
+      ctx.beginPath();
+      ctx.arc(playhead, y, 5 + 3 * hit, 0, 7);
+      ctx.fill();
+    });
+
+    // Note names, from the top down, pushed apart where two lines are close.
+    if (now >= 0) {
+      let free = -Infinity;
+      for (let v = S.voices.length - 1; v >= 0; v--) {
+        const y = Math.max(yOf(pitch(S.voices[v], t)) - 14, free);
+        free = y + 34;
+        ctx.font = `700 32px ${FONT}`;
+        ctx.textAlign = "left";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = "rgba(0,0,0,0.75)";
+        ctx.strokeText(S.chords[now].notes[v], playhead + 26, y);
+        ctx.fillStyle = colour(v);
+        ctx.fillText(S.chords[now].notes[v], playhead + 26, y);
+      }
+    }
+
+    // The song's name until the first chord lands, then the chord.
+    const first = S.chords[0].land;
+    if (now < 0) {
+      ctx.globalAlpha = clamp((first - t) / 0.3, 0, 1);
+      if (S.title) fitted(S.title, H * 0.135, 84, 800, "#fff");
+      ctx.globalAlpha = 1;
+    } else {
+      fitted(S.chords[now].name, H * 0.15, 170 * (1 + 0.07 * hit), 800, "#fff");
+    }
+    if (S.handle) text(S.handle, W / 2, H * 0.193, 40, 400, "rgba(255,255,255,0.6)");
+  }
+
+  window.lines = {
+    load,
+    shoot(t) {
+      draw(t);
+      return canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+    },
+  };
+</script>
