@@ -23,7 +23,8 @@ AUDIO_SUFFIXES = (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg")
 # Whole words only, so "war" doesn't match "warm".
 KEYWORDS = {
     "tense": "war crash danger escape trapped storm fire missile attack survive survival "
-    "fear alone lost crisis seconds deadly",
+    "fear alone lost crisis seconds deadly crashed crashes panic collapse collapsed "
+    "plunge plunged selloff scam fraud",
     "triumphant": "win wins won victory champion champions trophy final goal record "
     "historic triumph comeback beat glory",
     "emotional": "died death mother father daughter son wife loss grief cried tears "
