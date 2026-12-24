@@ -6,6 +6,7 @@
 - Music by mood now reads finance words such as "crashed", "panic" and "collapse" as tense; a market-crash story used to get calm music.
 
 ### Added
+- Phone copy: `make_video.py --phone-copy <video or folder>` writes a copy under 6.5 MB beside the original, at 1080p when it fits, for WhatsApp or Drive. `--phone-mb` changes the limit, `--phone-codec h264` suits older phones. See `docs/script-to-video.md`, "A small copy for your phone".
 - 3D characters: `make_video.py --characters all` (or `2,5`, or `off`) has 3D people act out scenes instead of AI pictures, with a football stadium, 20 outfits and 22 moves such as run, kick, save, celebrate, sit and dance. Drawn on your computer in Chrome, so those scenes cost $0 for picture and motion. Uses Quaternius' free CC0 Universal Base Characters and Universal Animation Library. Needs `pip install -r requirements-characters.txt`. See `docs/script-to-video.md`, "3D characters".
 - `make_video.py --ui --music <folder> --sfx <folder>` now applies the sound to videos made from the page; before, those flags were ignored with `--ui`.
 - Automatic sound effects: `make_video.py --sfx <folder>` matches the script's SFX cues to your sound files by name and mixes them in at the start of each scene. Off unless the flag is given.

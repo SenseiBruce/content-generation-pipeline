@@ -18,6 +18,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --picture 3=photo.jpg   # yours
     python3 make_video.py my_script.txt --characters all   # 3D people act it out, free
     python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
+    python3 make_video.py --phone-copy data/videos/<slug>   # under 6.5 MB, for WhatsApp or Drive
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
 Paste the ChatGPT script into a .txt/.md file (or pipe it on stdin with "-").
@@ -189,6 +190,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="FOLDER",
         help="burn the captions of a finished video again, e.g. with --caption-look, and stop",
     )
+    p.add_argument(
+        "--phone-copy",
+        type=Path,
+        metavar="VIDEO",
+        help="write a small copy of any video, or a finished video's folder, for sending; and stop",
+    )
+    p.add_argument("--phone-mb", type=float, default=6.5, help="size limit for --phone-copy")
+    p.add_argument(
+        "--phone-codec",
+        default="hevc",
+        choices=["hevc", "h264"],
+        help="hevc is sharper; h264 plays on older phones and apps",
+    )
     p.add_argument("--no-captions", action="store_true", help="do not burn captions into final.mp4")
     p.add_argument("--no-thumbnail", action="store_true", help="do not write thumbnail.jpg")
     p.add_argument("--cta", default="", help='call-to-action badge on the thumbnail, e.g. "New"')
@@ -274,6 +288,17 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         for film in films:
             print(f"New captions: {film}")
+        return 0
+
+    if args.phone_copy:
+        from studio import phone_copy
+
+        try:
+            copy = phone_copy.make(args.phone_copy, args.phone_mb, args.phone_codec)
+        except MediaError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"Phone copy: {copy} ({copy.stat().st_size / 1_000_000:.1f} MB)")
         return 0
 
     if args.check:

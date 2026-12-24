@@ -313,6 +313,19 @@ Every look but `classic` uses a font that comes with macOS. `classic` asks for
 Montserrat ExtraBold, which has to be installed. Where a font is missing, FFmpeg
 uses another one, so the letters differ but the captions are still there.
 
+### A small copy for your phone
+
+```bash
+python3 make_video.py --phone-copy data/videos/<slug>          # a finished video
+python3 make_video.py --phone-copy ~/Movies/reel.mp4 --phone-mb 15
+```
+
+Writes `final_phone.mp4` (or `reel_phone.mp4`) beside the original, which stays as
+it is. The copy is under 6.5 MB unless `--phone-mb` says otherwise, small enough for
+WhatsApp and quick uploads. It stays at 1080p when that still looks clean, and
+drops to 720p or 540p for a long video. If an app won't play it, add
+`--phone-codec h264`. Upload `final.mp4` to YouTube and Instagram, not the copy.
+
 ### Opening it in an editor
 
 Every render writes three editor files next to `clean.mp4`, so the SFX pass
