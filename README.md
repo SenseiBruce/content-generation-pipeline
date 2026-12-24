@@ -224,6 +224,8 @@ python3 run_pipeline.py
 python3 run_pipeline.py --dry-run
 # Produce at most 2 approved videos this run
 python3 run_pipeline.py --max-stories 2
+# Make a Short from a copied TradeMind Market Pulse instead of RSS news
+python3 run_pipeline.py --from-pulse pulse.md --dry-run
 # WhatsApp bridge: last-run health (ok / unhealthy, age, abort reason)
 python3 whatsapp_listener.py STATUS
 # Recent recorded runs (JSON)
