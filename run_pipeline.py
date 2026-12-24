@@ -25,6 +25,7 @@ Security:
 Runtime target: < 25 minutes per full run (enforced by OpenClaw task config)
 """
 
+import json
 import sys
 import time
 import uuid
@@ -51,8 +52,9 @@ from agents.voicer import synthesize_all
 from agents.watchtower import fetch_all_news
 from pipeline.alerts import notify_failure
 from pipeline.logger import extra_fields, get_logger
+from pipeline.market_pulse import add_disclaimer, load_pulse
 from pipeline.openlens import apply_openlens
-from pipeline.state import mark_seen, record_run
+from pipeline.state import is_seen, mark_seen, record_run
 
 log = get_logger("orchestrator")
 
@@ -99,7 +101,19 @@ def _abort(reason: str, summary: dict) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Main pipeline
 # ─────────────────────────────────────────────────────────────────────────────
-def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
+def _save_approved_description(script: dict) -> None:
+    """Keep the disclaimer for a later rerun_approved.py upload."""
+    story_hash = script.get("metadata", {}).get("story_hash", "")
+    path = PROJECT_ROOT / "data" / "approved" / f"approved_{story_hash}.json"
+    if path.exists():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved["description"] = script["description"]
+        path.write_text(json.dumps(saved, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def run_pipeline(
+    dry_run: bool = False, max_stories: int | None = None, from_pulse: str | None = None
+) -> None:
     run_id = uuid.uuid4().hex[:12]
     log.info(
         "Capital Architects pipeline starting — %s",
@@ -123,37 +137,50 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
     # recorded the run as aborted, and the end of the run must not overwrite that.
     aborted = False
 
-    # ── STAGE 1: Fetch News ─────────────────────────────────────────────────
-    log.info("Stage 1: Watchtower (RSS fetch)", extra=extra_fields("watchtower", run_id))
-    if not _check_time_budget("watchtower", run_id):
-        return _abort("Time exceeded before watchtower", summary)
+    if from_pulse:
+        # A ready topic replaces the RSS fetch and ranking stages.
+        story = load_pulse(from_pulse)
+        if is_seen(story["hash"]):
+            log.info("This Market Pulse was already used. Nothing to do.")
+            summary["status"] = "idle"
+            record_run(summary)
+            return
+        top_stories = [story]
+        summary["stories_fetched"] = summary["stories_prioritized"] = 1
+    else:
+        # ── STAGE 1: Fetch News ─────────────────────────────────────────────────
+        log.info("Stage 1: Watchtower (RSS fetch)", extra=extra_fields("watchtower", run_id))
+        if not _check_time_budget("watchtower", run_id):
+            return _abort("Time exceeded before watchtower", summary)
 
-    stories = fetch_all_news()
-    summary["stories_fetched"] = len(stories)
+        stories = fetch_all_news()
+        summary["stories_fetched"] = len(stories)
 
-    if not stories:
-        log.info("No new stories this run. Pipeline complete (nothing to do).")
-        summary["status"] = "idle"
-        record_run(summary)
-        return
+        if not stories:
+            log.info("No new stories this run. Pipeline complete (nothing to do).")
+            summary["status"] = "idle"
+            record_run(summary)
+            return
 
-    log.info("Fetched %d new stories.", len(stories))
+        log.info("Fetched %d new stories.", len(stories))
 
-    # ── STAGE 2: Prioritize ─────────────────────────────────────────────────
-    log.info("Stage 2: Prioritizer (top-5 selection)", extra=extra_fields("prioritizer", run_id))
-    if not _check_time_budget("prioritizer", run_id):
-        return _abort("Time exceeded before prioritizer", summary)
+        # ── STAGE 2: Prioritize ─────────────────────────────────────────────────
+        log.info(
+            "Stage 2: Prioritizer (top-5 selection)", extra=extra_fields("prioritizer", run_id)
+        )
+        if not _check_time_budget("prioritizer", run_id):
+            return _abort("Time exceeded before prioritizer", summary)
 
-    top_stories = prioritize(stories)
-    summary["stories_prioritized"] = len(top_stories)
+        top_stories = prioritize(stories)
+        summary["stories_prioritized"] = len(top_stories)
 
-    if not top_stories:
-        log.info("No stories passed the relevance threshold. Exiting.")
-        summary["status"] = "idle"
-        record_run(summary)
-        return
+        if not top_stories:
+            log.info("No stories passed the relevance threshold. Exiting.")
+            summary["status"] = "idle"
+            record_run(summary)
+            return
 
-    log.info("Top %d stories selected.", len(top_stories))
+        log.info("Top %d stories selected.", len(top_stories))
 
     # ── STAGE 3: Generate Scripts ───────────────────────────────────────────
     log.info("Stage 3: Scriptwriter (GPT-4o)", extra=extra_fields("scriptwriter", run_id))
@@ -191,6 +218,11 @@ def run_pipeline(dry_run: bool = False, max_stories: int | None = None) -> None:
         return
 
     log.info("%d script(s) approved.", len(approved_scripts))
+
+    if from_pulse:
+        for script in approved_scripts:
+            add_disclaimer(script)
+            _save_approved_description(script)
 
     if max_stories is not None:
         summary["max_stories"] = max_stories
@@ -364,11 +396,16 @@ if __name__ == "__main__":
         metavar="N",
         help="Produce at most N approved videos this run",
     )
+    parser.add_argument(
+        "--from-pulse",
+        metavar="FILE",
+        help="Make the video from a copied TradeMind Market Pulse (markdown) instead of RSS news",
+    )
     args = parser.parse_args()
     if args.max_stories is not None and args.max_stories < 1:
         parser.error("--max-stories must be >= 1")
     try:
-        run_pipeline(dry_run=args.dry_run, max_stories=args.max_stories)
+        run_pipeline(dry_run=args.dry_run, max_stories=args.max_stories, from_pulse=args.from_pulse)
     except KeyboardInterrupt:
         log.warning("Pipeline interrupted by user.")
         sys.exit(0)
