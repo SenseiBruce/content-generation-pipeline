@@ -49,6 +49,13 @@ KOKORO_VOICES = ModelFile(
     "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
 )
 
+CUTOUT_MODEL = ModelFile(
+    "isnet-general-use.onnx",
+    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
+    178_648_008,
+    "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a",
+)
+
 
 def folder() -> Path:
     chosen = os.getenv("STUDIO_MODELS_DIR", "").strip()

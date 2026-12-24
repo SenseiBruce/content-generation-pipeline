@@ -13,6 +13,8 @@ one with a key, in this order):
 Animation (``--animate``):
 
 * ``kenburns``  Slow zoom and pan on the still, done locally by ffmpeg. Free. Default.
+* ``layers``    What is in front is cut out and moves apart from the background, done
+                locally. Free. Needs ``requirements-layers.txt``. See ``studio/layers.py``.
 * ``fal``       Image-to-video on fal.ai, default model Wan 2.2 (open weights).
                 ``FAL_KEY``. Each scene becomes a real moving shot.
 """
@@ -29,7 +31,9 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Tuple
 
 from pipeline import http_client
+from studio import layers
 from studio.media import short_hash
+from studio.models import RESOLUTIONS
 
 FAL_QUEUE = "https://queue.fal.run"
 DEFAULT_FAL_IMAGE_MODEL = "fal-ai/flux/dev"
@@ -291,7 +295,7 @@ def generate_image(
     raise RuntimeError(f"image generation failed for scene {scene_id}: {last}") from last
 
 
-ANIMATORS = ("kenburns", "kling", "fal")
+ANIMATORS = ("kenburns", "layers", "kling", "fal")
 
 
 def pick_animator(requested: str) -> str:
@@ -317,7 +321,9 @@ def animate_image(
     out_dir: Path,
     provider: str = "fal",
 ) -> Path:
-    """Turn a still into a moving shot with Kling or fal.ai image-to-video."""
+    """Turn a still into a moving shot: moving layers, or Kling or fal.ai image-to-video."""
+    if provider == "layers":
+        return layers.animate(image, duration, scene_id, RESOLUTIONS[aspect], out_dir)
     if provider == "kling":
         from studio import kling
 

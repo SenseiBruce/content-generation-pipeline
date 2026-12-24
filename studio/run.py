@@ -33,6 +33,7 @@ from studio import (
     director,
     export,
     kokoro,
+    layers,
     music,
     own_picture,
     script_check,
@@ -60,7 +61,7 @@ class Options:
     tts: str = "auto"
     voice: str = ""
     images: str = "auto"
-    animate: str = "auto"  # kenburns | kling | fal; auto = kling, then fal, else kenburns
+    animate: str = "auto"  # kenburns | layers | kling | fal; auto = kling, then fal, else kenburns
     use_llm: bool = True
     captions: bool = True
     transition: float = assemble.TRANSITION
@@ -284,6 +285,11 @@ def render(
         try:
             kokoro.ready(opts.voice or voice.DEFAULT_VOICES[tts])
         except kokoro.KokoroError as exc:
+            raise MediaError(str(exc)) from exc
+    if animator == "layers":
+        try:
+            layers.ready()
+        except layers.LayersError as exc:
             raise MediaError(str(exc)) from exc
     if opts.captions and not can_burn_captions():
         raise MediaError(NO_CAPTIONS_HELP)
