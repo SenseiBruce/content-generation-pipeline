@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
-from studio import captions, own_picture, redo, run
+from studio import captions, characters, own_picture, redo, run
 from studio.models import Scene, VideoPlan, slugify
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -259,6 +259,8 @@ class Studio:
             raise Problem("Say what the picture should show.")
         plan, chosen = self.plan_to_edit(folder, scene)
         chosen.own_picture = ""
+        if characters.instead_of_picture(chosen):
+            chosen.stage = None  # their set would hide the picture that was asked for
         chosen.visual_prompt = words or chosen.visual_prompt
         run.save_plan(plan, folder)
 

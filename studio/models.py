@@ -12,6 +12,8 @@ from typing import Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from studio.characters import Stage
+
 AspectRatio = Literal["9:16", "16:9", "1:1"]
 
 RESOLUTIONS: dict[str, Tuple[int, int]] = {
@@ -39,6 +41,8 @@ class Scene(BaseModel):
     sfx: List[str] = Field(default_factory=list)
     # A picture you supplied: its file name in the assets folder. Empty = AI picture.
     own_picture: str = ""
+    # 3D characters in this scene (studio/characters.py). None = a picture, as before.
+    stage: Optional[Stage] = None
 
     @field_validator("narration")
     @classmethod

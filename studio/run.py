@@ -28,6 +28,7 @@ from pipeline.logger import get_logger
 from studio import (
     assemble,
     captions,
+    characters,
     costs,
     director,
     export,
@@ -138,6 +139,8 @@ def plan_for_script(
     plan = plan_from_script(script_text, title, aspect_ratio, use_llm, split_long)
     for scene in own_picture.carry_over(old, plan) if old else []:
         log.warning("Your own picture for old scene %d isn't in the new plan; add it again.", scene)
+    if old:
+        characters.carry_over(old, plan)
     return plan.model_copy(update={"script_key": key}), False
 
 
@@ -191,6 +194,8 @@ def _make_image(
     """The scene's still, the provider that made it, and why it isn't the one asked for."""
     prompt = director.image_prompt(plan, i)
     scene = plan.scenes[i]
+    if characters.instead_of_picture(scene):
+        return characters.still(scene, plan.resolution, assets), characters.PROVIDER, None
     if scene.own_picture:
         return own_picture.path(scene, assets), "own", None
     try:
@@ -241,6 +246,7 @@ def render(
     assets = assets_dir or folder / "assets"
     work = folder / "work"
     own_picture.check(plan, assets)
+    characters.check(plan)
     assets.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
     save_plan(plan, folder)
@@ -319,7 +325,9 @@ def render(
 
     # 3. Motion: optional image-to-video, falling back to Ken Burns per scene.
     motion: List[Optional[Path]] = [None] * n
-    if animator != "kenburns":
+    staged = [i for i in range(n) if plan.scenes[i].stage]
+    others = [i for i in range(n) if i not in staged]
+    if animator != "kenburns" and others:
         with worker_pool(3) as pool:
             jobs = {
                 i: pool.submit(
@@ -332,7 +340,7 @@ def render(
                     assets,
                     animator,
                 )
-                for i in range(n)
+                for i in others
             }
             for i, job in jobs.items():
                 try:
@@ -350,6 +358,9 @@ def render(
                     )
 
     size = plan.resolution
+    for i in staged:
+        log.info("Scene %d: filming its characters", plan.scenes[i].id)
+        motion[i] = characters.clip(plan.scenes[i], clip_lengths[i], size, assets, images[i])
     clips: List[Path] = []
     for i in range(n):
         out = work / f"clip_{i:02d}.mp4"
@@ -411,7 +422,13 @@ def render(
         clip = motion[i]
         if clip is not None:
             items.append(
-                costs.motion_item(animator, s.id, clip_lengths[i], rates, cached=reused(clip))
+                costs.motion_item(
+                    characters.PROVIDER if s.stage else animator,
+                    s.id,
+                    clip_lengths[i],
+                    rates,
+                    cached=reused(clip),
+                )
             )
     spent = costs.summarize(items, max_cost)
     (folder / "cost.json").write_text(

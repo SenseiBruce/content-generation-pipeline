@@ -10,6 +10,7 @@
   },
   "images": {
     "own": {"unit": "image", "price": 0.0, "note": "a picture you supplied"},
+    "characters": {"unit": "image", "price": 0.0, "note": "3D characters, drawn on your own machine"},
     "pollinations": {"unit": "image", "price": 0.0, "note": "free"},
     "placeholder": {"unit": "image", "price": 0.0},
     "runware": {"unit": "image", "price": 0.006, "note": "FLUX.1 dev; Runware's example runs cost $0.004 to $0.008"},
@@ -20,6 +21,7 @@
   },
   "motion": {
     "kenburns": {"unit": "second", "price": 0.0, "note": "local zoom and pan"},
+    "characters": {"unit": "second", "price": 0.0, "note": "3D characters, drawn on your own machine"},
     "fal-720p": {"unit": "second", "price": 0.08, "note": "Wan 2.2 A14B image-to-video, 16 frames per billed second"},
     "fal-480p": {"unit": "second", "price": 0.04, "note": "Wan 2.2 A14B image-to-video"},
     "kling-720p": {"unit": "second", "price": 0.084, "note": "Kling 3.0, audio off"},

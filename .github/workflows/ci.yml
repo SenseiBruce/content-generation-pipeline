@@ -103,7 +103,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.lock
           pip install -r requirements-dev.txt
-          pip install playwright==1.63.0
+          pip install -r requirements-characters.txt
       - name: Install FFmpeg
         run: |
           sudo apt-get update -q
@@ -111,7 +111,7 @@ jobs:
       - name: Test the page
         env:
           STUDIO_TEST_BROWSER: chrome
-        run: pytest tests/test_studio_page_browser.py
+        run: pytest tests/test_studio_page_browser.py tests/test_studio_characters.py
 
   audit:
     runs-on: ubuntu-latest

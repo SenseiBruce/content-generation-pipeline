@@ -1,0 +1,3 @@
+# Only for scenes with 3D characters (make_video.py --characters): films them in your Chrome.
+#   pip install -r requirements-characters.txt
+playwright==1.63.0

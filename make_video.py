@@ -16,6 +16,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py my_script.txt --sample 1         # first scene only, cheap test
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture, scene 3
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --picture 3=photo.jpg   # yours
+    python3 make_video.py my_script.txt --characters all   # 3D people act it out, free
     python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
 
@@ -41,7 +42,7 @@ from pipeline.env import load_env
 
 load_env(Path(__file__).parent / ".env")
 
-from studio import captions, costs, own_picture, redo, script_check, storyboard
+from studio import captions, characters, costs, own_picture, redo, script_check, storyboard
 from studio.media import MediaError
 from studio.models import VideoPlan
 from studio.music import MOODS
@@ -126,6 +127,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         metavar="SCENES",
         help="go back to the AI picture for these scenes, e.g. 3 or 2,5",
+    )
+    p.add_argument(
+        "--characters",
+        default="",
+        metavar="SCENES",
+        help="free 3D characters instead of pictures: all, scene numbers such as 2,5, or off",
     )
     p.add_argument(
         "--fresh",
@@ -342,6 +349,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
+    if args.characters:
+        try:
+            plan = characters.apply(plan, args.characters)
+        except characters.StageError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+
     # Prompts emptied in plan.json are written again; the others are kept.
     plan = fill_prompts(plan, use_llm=opts.use_llm)
 
@@ -372,8 +386,10 @@ def main(argv: list[str] | None = None) -> int:
             wanted = redo.parse_scenes(args.redo)
             if args.redo_part == "picture":
                 own_picture.refuse_redo(plan, wanted)
+            if args.redo_part != "voice":
+                characters.refuse_redo(plan, wanted, args.redo_part)
             again = redo.set_aside(out, assets, wanted, args.redo_part)
-        except (redo.RedoError, own_picture.PictureError) as exc:
+        except (redo.RedoError, own_picture.PictureError, characters.StageError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
