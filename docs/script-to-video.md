@@ -150,6 +150,12 @@ commands as below, one at a time, with the keys and settings from `.env`
 terminal. Stop lets the scenes in progress finish, keeps them, and starts no
 more. The page is only reachable from this computer. `--port` changes its port.
 
+Each video has its own choice of captions, voice and movement. The free voice and the
+free 3D look can be picked there even when `.env` names a paid service; "not installed
+yet" means the one-time install below is still to do. A finished video is checked by
+itself (see "Is it ready to post?"), and buttons under it make the small phone copy and
+write the titles and captions.
+
 ### Seeing the pictures first
 
 ```bash

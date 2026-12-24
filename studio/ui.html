@@ -40,7 +40,14 @@ button:disabled { opacity: .5; cursor: default; }
 .scene button { width: 100%; margin-bottom: 8px; }
 summary { cursor: pointer; min-height: 32px; font-size: 14px; color: var(--soft); }
 video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; margin-bottom: 16px; }
-.look { max-width: 440px; margin-bottom: 16px; }
+.looks { display: grid; gap: 16px; margin-bottom: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.after { margin: 0 0 16px; }
+.after ul { margin: 0 0 12px; padding-left: 20px; }
+.after p { margin: 0 0 8px; }
+.after .row { margin-top: 0; gap: 12px; align-items: center; }
+a { color: var(--act); }
+.after textarea { min-height: 260px; font-size: 14px; margin: 8px 0; }
 .soft { color: var(--soft); font-size: 14px; }
 #job { position: fixed; inset: auto 0 0 0; background: var(--panel); border-top: 1px solid var(--line); }
 #job > div { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: flex; gap: 16px;
@@ -83,7 +90,7 @@ video { max-width: 100%; max-height: 70vh; border-radius: 6px; display: block; m
 <script>
 const token = "__TOKEN__", maxPicture = __MAX_PICTURE__;
 const $ = id => document.getElementById(id);
-let shown = "", busy = false, looks = [];
+let shown = "", busy = false, looks = [], voices = [], motions = [];
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -140,13 +147,40 @@ function sceneCard(v, s) {
       button("Draw this", () => act("reword",
         { slug: v.slug, scene: s.id, visual_prompt: words.value })))));
 }
-function lookPicker(v) {
-  const id = `look-${v.slug}`;
-  const pick = el("select", { id, disabled: busy, onchange: () =>
-    act("look", { slug: v.slug, look: pick.value }) },
-    ...looks.map(l => el("option", { value: l.name, textContent: l.label })));
-  pick.value = v.caption_look; pick.dataset.busy = "";
-  return el("div", { className: "look" }, el("label", { htmlFor: id, textContent: "Captions" }), pick);
+function picker(v, name, text, options, value, onpick) {
+  const id = `${name}-${v.slug}`;
+  const pick = el("select", { id, disabled: busy, onchange: () => onpick(pick.value) },
+    ...options.map(o => el("option", { value: o.name, textContent: o.label })));
+  pick.value = value; pick.dataset.busy = "";
+  return el("div", {}, el("label", { htmlFor: id, textContent: text }), pick);
+}
+function pickers(v) {
+  return el("div", { className: "looks" },
+    picker(v, "look", "Captions", looks, v.caption_look, look => act("look", { slug: v.slug, look })),
+    picker(v, "voice", "Voice", voices, v.voice, voice => act("pick", { slug: v.slug, voice })),
+    picker(v, "motion", "Movement", motions, v.motion, motion => act("pick", { slug: v.slug, motion })));
+}
+function afterwards(v) {
+  const lines = c => el("ul", {}, ...c.problems.map(p => el("li", { className: "bad", textContent: p })),
+    ...c.notes.map(n => el("li", { textContent: n })));
+  const check = button(v.check ? "Check it again" : "Is it ready to post?", async () => {
+    check.disabled = true; check.textContent = "Watching the video\u2026";
+    await act("check", { slug: v.slug });
+    check.disabled = busy; check.textContent = "Check it again";  // the same result redraws nothing
+  });
+  const id = `posting-${v.slug}`;
+  return el("div", { className: "after" },
+    v.check ? el("p", { className: v.check.problems.length ? "bad" : "" }, el("strong", {
+      textContent: v.check.problems.length ? "Fix this before you post" : "Ready to post. Watch it once for the story and the facts." })) : null,
+    v.check ? lines(v.check) : null,
+    v.check && v.check.facts ? el("p", { className: "soft", textContent: v.check.facts }) : null,
+    el("div", { className: "row" }, check,
+      button(v.phone ? "Make the small copy again" : "Make a small copy for your phone", () => act("phone", { slug: v.slug })),
+      button(v.posting ? "Write the titles again" : "Write titles and captions", () => act("posting", { slug: v.slug })),
+      v.phone ? el("a", { href: v.phone, download: v.slug + "-phone.mp4", textContent: "Save the small copy" }) : null),
+    v.posting ? el("details", {}, el("summary", { textContent: "Titles, captions and hashtags" }),
+      el("label", { htmlFor: id, textContent: "Copy what you need" }),
+      el("textarea", { id, value: v.posting, readOnly: true })) : null);
 }
 function videoCard(v) {
   const unknown = v.unpriced.length ? " or more" : "";
@@ -159,17 +193,18 @@ function videoCard(v) {
       button((v.final ? "Make the video again" : "Make the video") + price,
         () => act("render", { slug: v.slug }), true)),
     v.final ? el("p", { className: "soft", textContent: "Finished scenes are reused, so a second run costs less than this." }) : null,
-    lookPicker(v),
+    pickers(v),
     film ? el("video", { src: film, controls: true, preload: "metadata" }) : null,
+    v.final ? afterwards(v) : null,
     !v.final && v.sample ? el("p", { className: "soft", textContent: "This is the sample, not the whole video." }) : null,
     el("div", { className: "scenes" }, ...v.scenes.map(s => sceneCard(v, s))));
 }
 function editing() {
   const a = document.activeElement;
-  return a && $("videos").contains(a) && a.tagName === "TEXTAREA";
+  return a && $("videos").contains(a) && a.tagName === "TEXTAREA" && !a.readOnly;
 }
-function paint({ job, videos, looks: all }) {
-  busy = job.running; looks = all;
+function paint({ job, videos, ...known }) {
+  busy = job.running; ({ looks, voices, motions } = known);
   $("job").hidden = !job.label;
   $("job-label").textContent = job.stopping ? "Stopping after the scenes in progress"
     : job.running ? job.label : job.failed ? job.label + ": failed"

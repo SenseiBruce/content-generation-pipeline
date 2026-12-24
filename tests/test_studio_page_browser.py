@@ -8,6 +8,7 @@ The page runs the real commands, with stand-ins for everything a provider would 
 import io
 import json
 import os
+import re
 import subprocess
 import threading
 from http.server import ThreadingHTTPServer
@@ -154,3 +155,31 @@ def test_a_file_that_is_no_picture_is_refused_in_words(studio, tmp_path):
     expect(page.get_by_role("alert")).to_contain_text("not a picture")
     expect(scene.get_by_role("button", name="Use my own picture")).to_be_visible()
     assert not list(folder.glob("assets/own_*"))
+
+
+def test_a_finished_video_is_checked_by_itself_and_made_ready_to_post(studio):
+    page, folder = studio
+    lay_out(page)
+    page.get_by_label("Movement").select_option("kenburns")
+    page.get_by_role("button", name="Make the video").click()
+    label = page.locator("#job-label")
+    expect(label).to_have_text("Making the video: done", timeout=SLOW)
+    # The stand-in voice is silence, so the check, which nobody asked for, must say so.
+    expect(page.get_by_text("Fix this before you post")).to_be_visible(timeout=SLOW)
+    expect(page.get_by_text("The sound track is silent.")).to_be_visible()
+    expect(page.get_by_label("Movement")).to_have_value("kenburns")
+
+    page.get_by_role("button", name="Make a small copy for your phone").click()
+    save = page.get_by_role("link", name="Save the small copy")
+    expect(save).to_be_visible(timeout=SLOW)
+    with page.expect_download() as got:
+        save.click()
+    assert got.value.suggested_filename == "light-test-phone.mp4"
+
+    page.get_by_role("button", name="Write titles and captions").click()
+    page.get_by_text("Titles, captions and hashtags").click(timeout=SLOW)
+    expect(page.get_by_label("Copy what you need")).to_have_value(re.compile("Light Test"))
+
+    page.get_by_role("button", name="Check it again").click()
+    expect(page.get_by_role("button", name="Check it again")).to_be_enabled(timeout=SLOW)
+    assert (folder / "final_phone.mp4").is_file() and (folder / "posting.md").is_file()
