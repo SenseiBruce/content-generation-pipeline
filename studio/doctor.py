@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import List
 
 from pipeline import http_client
-from studio import kling, media, visuals, voice
+from studio import kling, kokoro, local_models, media, visuals, voice
 
 
 @dataclass
@@ -61,6 +61,24 @@ def _elevenlabs() -> Check:
             f"Set STUDIO_VOICE to one of: {sample}",
         )
     return Check("voice", "elevenlabs", True, f"key works; voice '{names[wanted]}' ({wanted})")
+
+
+def _kokoro() -> Check:
+    if not kokoro.installed():
+        return Check("voice", "kokoro", False, kokoro.INSTALL_HELP)
+    name = os.getenv("STUDIO_VOICE") or voice.DEFAULT_VOICES["kokoro"]
+    try:
+        kokoro.language(name)
+        kokoro.speed(os.getenv("STUDIO_VOICE_RATE", ""))
+        kokoro.pronunciations()
+    except kokoro.KokoroError as exc:
+        return Check("voice", "kokoro", False, str(exc))
+    needed = (local_models.KOKORO_MODEL, local_models.KOKORO_VOICES)
+    missing = sum(m.size for m in needed if not local_models.have(m)) // 1_000_000
+    detail = f"voice '{name}', free, on this computer"
+    if missing:
+        detail += f"; the first video downloads {missing} MB"
+    return Check("voice", "kokoro", True, detail)
 
 
 def _kling() -> Check:
@@ -133,6 +151,8 @@ def run_checks(tts: str = "auto", images: str = "auto", animate: str = "auto") -
     tts_name = voice.pick_provider(tts)
     if tts_name == "elevenlabs":
         checks.append(_elevenlabs())
+    elif tts_name == "kokoro":
+        checks.append(_kokoro())
     else:
         free = tts == "auto"
         detail = "free voice; set ELEVENLABS_API_KEY to use ElevenLabs" if free else "selected"

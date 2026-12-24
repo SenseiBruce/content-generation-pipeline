@@ -151,7 +151,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--tts",
         default=os.getenv("STUDIO_TTS", "auto"),
-        choices=["auto", "edge", "elevenlabs", "openai", "voicebox", "silent"],
+        choices=["auto", "edge", "elevenlabs", "openai", "kokoro", "voicebox", "silent"],
     )
     p.add_argument(
         "--voice", default=os.getenv("STUDIO_VOICE", ""), help="voice name/id for the TTS provider"

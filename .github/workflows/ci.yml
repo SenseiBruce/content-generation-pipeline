@@ -113,6 +113,32 @@ jobs:
           STUDIO_TEST_BROWSER: chrome
         run: pytest tests/test_studio_page_browser.py tests/test_studio_characters.py
 
+  voice:
+    # Speaks a real line with the free Kokoro voice. The model is kept between runs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Cache the voice model
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/content-studio
+          key: kokoro-${{ hashFiles('studio/local_models.py') }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+          pip install -r requirements-dev.txt
+          pip install -r requirements-kokoro.txt
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ffmpeg
+      - name: Speak
+        run: pytest tests/test_studio_kokoro_real.py
+
   audit:
     runs-on: ubuntu-latest
     steps:

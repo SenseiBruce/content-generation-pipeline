@@ -3,6 +3,7 @@
   "voice": {
     "edge": {"unit": "1k_chars", "price": 0.0, "note": "free"},
     "silent": {"unit": "1k_chars", "price": 0.0},
+    "kokoro": {"unit": "1k_chars", "price": 0.0, "note": "runs on your own machine"},
     "voicebox": {"unit": "1k_chars", "price": 0.0, "note": "runs on your own machine"},
     "elevenlabs": {"unit": "1k_chars", "price": 0.08, "note": "Multilingual v2/v3 API price"},
     "elevenlabs-flash": {"unit": "1k_chars", "price": 0.04, "note": "Flash and Turbo models"},

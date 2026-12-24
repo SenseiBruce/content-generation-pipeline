@@ -59,7 +59,7 @@ provider's pricing page (Kling again on 2026-12-23):
 
 | Stage | Provider | Price |
 |---|---|---|
-| Voice | Edge, Voicebox, silent | free |
+| Voice | Edge, Kokoro, Voicebox, silent | free |
 | Voice | ElevenLabs Multilingual v2/v3 | $0.08 per 1,000 characters |
 | Voice | ElevenLabs Flash/Turbo (`ELEVENLABS_MODEL`) | $0.04 per 1,000 characters |
 | Voice | OpenAI gpt-4o-mini-tts | about $0.015 per minute (OpenAI bills audio tokens; this is the widely reported figure) |
