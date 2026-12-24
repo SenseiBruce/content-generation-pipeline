@@ -17,6 +17,7 @@ make_video.py — turn one script into a finished AI video.
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --redo 3   # new picture, scene 3
     python3 make_video.py --from-plan data/videos/<slug>/plan.json --picture 3=photo.jpg   # yours
     python3 make_video.py my_script.txt --characters all   # 3D people act it out, free
+    python3 make_video.py my_script.txt --song track.mp3 --song-hit 44   # drop on the big moment
     python3 make_video.py --recaption data/videos/<slug> --caption-look boxed   # restyle, free
     python3 make_video.py --phone-copy data/videos/<slug>   # under 6.5 MB, for WhatsApp or Drive
     python3 make_video.py --export-timeline data/videos/<slug>   # editor files again
@@ -240,6 +241,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--mood", choices=MOODS, default="", help="mood for a --music folder")
     p.add_argument("--sfx", type=Path, help="folder of sound files for the script's SFX cues")
     p.add_argument("--music-volume", type=float, default=0.12)
+    p.add_argument(
+        "--song", type=Path, help="also write a version with this song on it, and how to post it"
+    )
+    p.add_argument(
+        "--song-hit", default="0", help="time in the video the song's drop lands on (44.2 or 0:44)"
+    )
+    p.add_argument("--song-start", help="time in the song to start from, instead of its drop")
     p.add_argument("--out", type=Path, default=DEFAULT_OUT, help="output root folder")
     return p.parse_args(argv)
 
@@ -259,6 +267,23 @@ def ui_sound(args: argparse.Namespace) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.song:
+        from studio import song
+
+        if args.ui or args.music:
+            other = "--ui" if args.ui else "--music"
+            print(
+                f"error: --song doesn't go with {other}; run add_song.py on the finished video",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            song_hit = song.parse_time(args.song_hit)
+            song_start = song.parse_time(args.song_start) if args.song_start else None
+            song.check(args.song, song_hit, song_start)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     if args.ui:
         from studio import ui
 
@@ -510,6 +535,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nThis was a sample: {len(plan.scenes)} of {len(full.scenes)} scenes.")
         print(f"Full video, reusing them: python3 make_video.py --from-plan {folder / 'plan.json'}")
         print(f"Estimated ${whole:.2f} from scratch, less what the sample already paid for.")
+        if args.song:
+            print("The song goes on the full video, not on a sample.")
+    elif args.song:
+        try:
+            added = song.add(result.final, args.song, song_hit, song_start)
+        except (MediaError, ValueError) as exc:
+            print(f"error: the video is finished, but the song isn't on it: {exc}", file=sys.stderr)
+            return 1
+        print(f"\nWith the song:   {added.preview}\n")
+        print(added.note.read_text(encoding="utf-8"))
     return 0
 
 
