@@ -24,8 +24,11 @@ personal line. Say it like telling a friend a thing you can hardly believe.
 
 ## The script
 
-The usual labelled script, with two extra lines. `Big:` is huge type for that scene.
+The usual labelled script, with three extra lines. `Big:` is huge type for that scene.
 `Score:` is a small score bar that stays until the next `Score:` or `Score: off`.
+`Pause: 1.5` holds the picture that many seconds with no voice and no captions before
+the scene's line, so the big moment lands in silence. The scene's sound effect plays
+at its start and music carries on. Once or twice in a story is plenty.
 
 ```text
 Scene 3
@@ -64,5 +67,4 @@ whoosh, matched to the script's `SFX:` lines.
 ## What the hand-built Argentina v Egypt reel had that this does not
 
 Crowd noise and music tracks (add your own with `--sfx` and `--music`), confetti,
-coloured haze and light sweeps, chalk underlines, a match clock, and a stretch with
-no voice or captions for the decisive strike.
+coloured haze and light sweeps, chalk underlines, and a match clock.

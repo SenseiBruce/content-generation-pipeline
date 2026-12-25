@@ -27,11 +27,12 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from studio.models import Scene, VideoPlan
+from studio.models import MAX_PAUSE, Scene, VideoPlan
 
 # Target scene length. ~2.5 spoken words per second, so 28 words is ~11s.
 TARGET_WORDS = 22
 MAX_WORDS = 34
+USUAL_PAUSE = 1.5  # seconds, for a pause with no number
 
 NARRATION_LABELS = {
     "voiceover",
@@ -71,6 +72,7 @@ VISUAL_LABELS = {
     "setting",
 }
 SCORE_LABELS = {"score", "scoreboard"}
+PAUSE_LABELS = {"pause", "silence", "silent beat"}
 BIG_LABELS = {"big", "big text", "big number", "huge text"}
 TEXT_LABELS = {
     "on-screen text",
@@ -130,6 +132,7 @@ class _Draft:
     text: List[str] = field(default_factory=list)
     big: List[str] = field(default_factory=list)
     score: List[str] = field(default_factory=list)
+    pause: float = 0.0
     sfx: List[str] = field(default_factory=list)
 
     def empty(self) -> bool:
@@ -160,6 +163,7 @@ def _label_kind(label: str) -> Optional[str]:
         ("text", TEXT_LABELS),
         ("big", BIG_LABELS),
         ("score", SCORE_LABELS),
+        ("pause", PAUSE_LABELS),
         ("sfx", SFX_LABELS),
         ("motion", MOTION_LABELS),
         ("title", TITLE_LABELS),
@@ -191,6 +195,14 @@ def _split_directions(text: str, draft: _Draft) -> str:
     return re.sub(r"\s{2,}", " ", cleaned).strip()
 
 
+def pause_seconds(value: str) -> float:
+    """``2``, ``1.5s`` or ``2 seconds``; words alone ("a long beat") mean the usual pause."""
+    if value.strip().lower() in ("off", "no", "none"):
+        return 0.0
+    number = re.search(r"\d+(?:\.\d+)?", value)
+    return min(float(number[0]), MAX_PAUSE) if number else USUAL_PAUSE
+
+
 def _route(kind: str, value: str, draft: _Draft) -> None:
     value = value.strip()
     if not value:
@@ -205,6 +217,8 @@ def _route(kind: str, value: str, draft: _Draft) -> None:
         draft.text.append(_strip_quotes(value))
     elif kind == "score":
         draft.score.append(_strip_quotes(value))
+    elif kind == "pause":
+        draft.pause = pause_seconds(value)
     elif kind == "big":
         draft.big.append(_strip_quotes(value))
     elif kind == "sfx":
@@ -274,6 +288,7 @@ def _drafts_to_scenes(drafts: List[_Draft], split_long: bool) -> List[Scene]:
                     sfx=sfx if index == 0 else [],
                     big_text=" ".join(draft.big) if index == 0 else "",
                     score=" ".join(draft.score) if index == 0 else "",
+                    pause=draft.pause if index == 0 else 0.0,
                 )
             )
     if scenes and (pending_sfx or pending_visual):
@@ -407,6 +422,7 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         sfx=list(sfx) + draft.sfx,
         big_text=pick("big_text"),
         score=pick("score"),
+        pause=pause_seconds(str(data["pause"])) if data.get("pause") else draft.pause,
     )
 
 

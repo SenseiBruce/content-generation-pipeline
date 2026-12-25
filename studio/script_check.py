@@ -9,7 +9,7 @@ what tends to cost views on Shorts:
 * a first scene that takes more than about 4 seconds to say, since most
   viewers decide in the first two or three
 * a scene that keeps one picture on screen for more than about 12 seconds
-* a scene so short it flashes by
+* a scene so short it flashes by, or a silent pause that drags
 * the same narration twice, or a missing or over-long title
 
 ``split_long_scenes(plan)`` fixes the long-scene case: it cuts a scene's
@@ -36,6 +36,7 @@ WORDS_PER_SECOND = float(os.getenv("STUDIO_WORDS_PER_SECOND", "2.6"))
 HOOK_SECONDS = 4.0
 LONG_SCENE_SECONDS = 12.0
 SHORT_SCENE_SECONDS = 1.2
+LONG_PAUSE = 3.0
 SHORT_TARGET = 60.0
 SHORTS_LIMIT = 180.0
 TITLE_LIMIT = 100
@@ -64,7 +65,7 @@ def speak_seconds(text: str) -> float:
 
 
 def estimate_seconds(plan: VideoPlan) -> float:
-    return sum(speak_seconds(s.narration) + SCENE_GAP for s in plan.scenes)
+    return sum(s.pause + speak_seconds(s.narration) + SCENE_GAP for s in plan.scenes)
 
 
 def _norm(text: str) -> str:
@@ -104,7 +105,7 @@ def review(plan: VideoPlan) -> List[Finding]:
 
     seen: dict[str, int] = {}
     for s in plan.scenes:
-        t = speak_seconds(s.narration) + SCENE_GAP
+        t = s.pause + speak_seconds(s.narration) + SCENE_GAP
         if t > LONG_SCENE_SECONDS:
             out.append(
                 Finding(
@@ -117,6 +118,10 @@ def review(plan: VideoPlan) -> List[Finding]:
             )
         elif t < SHORT_SCENE_SECONDS:
             out.append(Finding("info", f"only about {t:.1f}s long; it may flash by", s.id))
+        if s.pause > LONG_PAUSE:
+            out.append(
+                Finding("warn", f"{s.pause:g}s with no words; viewers may think it stopped", s.id)
+            )
         key = _norm(s.narration)
         if key and key in seen:
             out.append(Finding("warn", f"same narration as scene {seen[key]}", s.id))
