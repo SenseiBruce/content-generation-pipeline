@@ -34,7 +34,7 @@ Big: 1
 Voiceover: Elba scores.
 
 Scene 8
-Score: Argentina 2-0 England
+Score: Argentina 2-1 England
 SFX: goal net
 Visual: A football boot and striped sock hitting a leather ball, close up, oil painting
 Big: 2
@@ -45,12 +45,14 @@ Visual: A huge stadium crowd in golden evening light, oil painting
 Voiceover: The stadium starts shouting "Ar-gen-tina", and her legs go weak.
 
 Scene 10
+Score: Argentina 3-1 England
 SFX: heartbeat
 Visual: A woman footballer bent over with hands on her knees, seen from behind, oil painting
 Big: 3
 Voiceover: Then she scores a third... wait.
 
 Scene 11
+Score: Argentina 4-1 England
 SFX: boom impact
 Visual: A team of women footballers in a tight huddle, oil painting
 Big: 4
@@ -59,7 +61,6 @@ Voiceover: A FOURTH.
 Scene 12
 Visual: The same huddle from further back, confetti in the light, oil painting
 Big: 4-1
-Score: Argentina 4-1 England
 Voiceover: Argentina four. England one. All four, Elba.
 
 Scene 13

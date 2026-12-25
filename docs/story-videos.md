@@ -34,6 +34,10 @@ Big: 1971
 Voiceover: Mexico, 1971. A World Cup that FIFA refused to recognise.
 ```
 
+Write the score at every goal. `make_video.py story.txt --review` (free) warns when a
+score goes down, jumps by two goals, or disagrees with the big type, and lists each score
+with the other facts to check. It can't tell you who scored first; look that up.
+
 ## Make it
 
 ```bash
