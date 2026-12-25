@@ -218,3 +218,40 @@ def test_make_three_covers_and_use_one(studio):
     expect(page.get_by_text("This is your cover.")).to_be_visible()
     note = json.loads((folder / "thumbnail.json").read_text(encoding="utf-8"))
     assert note["text"] == "Never sleeps" and (folder / "thumbnail.jpg").is_file()
+
+
+def test_effect_button_adds_to_current_scene_and_selects_value(studio):
+    page, _ = studio
+    box = page.get_by_label("Script")
+    box.fill(SCRIPT)
+    box.evaluate(
+        "b => { const i = b.value.indexOf('Ships'); b.focus(); b.setSelectionRange(i, i); }"
+    )
+    page.locator("#effects > summary").click()
+    page.get_by_role("button", name=re.compile("^Big words")).click()
+
+    expected = (
+        "Title: Light Test\nScene 1\nVoiceover: The light never sleeps.\n\n"
+        "Scene 2\nBig: 79'\nVoiceover: Ships trust it with their lives.\n"
+    )
+    expect(box).to_have_value(expected)
+    assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "79'"
+    assert box.evaluate("b => document.activeElement === b")
+
+    # Clicking again selects the existing value instead of adding a second line.
+    page.get_by_role("button", name=re.compile("^Big words")).click()
+    expect(box).to_have_value(expected)
+    assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "79'"
+
+
+def test_effect_button_works_without_scene_headings(studio):
+    page, _ = studio
+    box = page.get_by_label("Script")
+    box.fill("The light never sleeps.")
+    box.evaluate("b => { b.focus(); b.setSelectionRange(4, 4); }")
+    page.locator("#effects > summary").click()
+    page.get_by_role("button", name=re.compile("^Silent beat")).click()
+
+    expect(box).to_have_value("The light never sleeps.\nPause: 1.5")
+    assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "1.5"
+    assert box.evaluate("b => document.activeElement === b")

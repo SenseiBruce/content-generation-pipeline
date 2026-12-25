@@ -418,3 +418,19 @@ def test_covers_are_drawn_and_one_is_picked(site):
     assert ask("POST", "/api/use_cover", {"slug": "gold", "cover": 2})[0] == 200
     assert shown()["cover"] == 2 and (folder / "thumbnail.jpg").is_file()
     assert ask("POST", "/api/use_cover", {"slug": "gold", "cover": 9})[0] == 400
+
+
+def test_painted_look_reaches_the_command(site):
+    ask, started, _ = site
+    plain = {"script": "Gold rose.", "title": "", "aspect": "9:16", "finish": ""}
+    assert ask("POST", "/api/draw", plain)[0] == 200
+    assert "--finish" not in started[-1][1]
+
+    painted = {"script": "Gold rose.", "title": "", "aspect": "9:16", "finish": "painted"}
+    assert ask("POST", "/api/draw", painted)[0] == 200
+    args = started[-1][1]
+    assert args[args.index("--finish") + 1] == "painted"
+
+    count = len(started)
+    bad = {"script": "Gold rose.", "title": "", "aspect": "9:16", "finish": "--check"}
+    assert ask("POST", "/api/draw", bad)[0] == 400 and len(started) == count

@@ -60,6 +60,14 @@ a { color: var(--act); }
   font-size: 13px; white-space: pre-wrap; }
 .bad { color: var(--bad); }
 #error { margin: 12px 0 0; min-height: 24px; }
+#effects { margin-top: 8px; }
+.effects { display: grid; gap: 8px; margin: 8px 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.effects button { text-align: left; padding: 6px 10px; font-size: 14px; }
+.effects button span { display: block; font-weight: 400; font-size: 13px; color: var(--soft); }
+label.check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  font-weight: 600; margin: 8px 0 0; min-height: 44px; cursor: pointer; }
+label.check input { width: auto; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -70,6 +78,12 @@ a { color: var(--act); }
     <form id="new">
       <label for="script">Script</label>
       <textarea id="script" placeholder="Paste the script from ChatGPT"></textarea>
+      <details id="effects">
+        <summary>Effects</summary>
+        <div class="effects" id="effect-buttons"></div>
+        <label class="check"><input type="checkbox" id="painted"> Painted look
+          <span class="soft">Vignette, film grain, shake and flash on big words</span></label>
+      </details>
       <div class="row">
         <div><label for="title">Title (optional)</label><input id="title" autocomplete="off"></div>
         <div><label for="aspect">Shape</label><select id="aspect">
@@ -258,8 +272,71 @@ async function loop() {
     ? "The studio is closed. Start it again in the terminal, then reload." : e.message; $("error").dataset.lost = "1"; }
   setTimeout(loop, 1500);
 }
+const effects = [
+  ["Big words", "Big: 79'", "Huge type behind the person"],
+  ["Score", "Score: Argentina 1 - 0 England", "Score bar until the next Score line"],
+  ["Clock", "Clock: 79", "Match minute next to the score"],
+  ["Underline", "Underline: on", "Chalk line under the big words"],
+  ["Light sweep", "Sweep: on", "Soft band of light across the scene"],
+  ["Haze", "Haze: on", "Warm haze over the lower picture"],
+  ["Confetti", "Confetti: on", "Falling confetti through the scene"],
+  ["Silent beat", "Pause: 1.5", "Seconds of silence before the line"],
+];
+function putText(box, from, to, text) {
+  box.focus();
+  box.setSelectionRange(from, to);
+  if (!document.execCommand("insertText", false, text)) box.setRangeText(text, from, to);
+}
+function addEffect(line) {
+  const box = $("script"), text = box.value, pos = box.selectionStart;
+  const key = line.slice(0, line.indexOf(":"));
+  const valOffset = line.match(/^[^:]+:[ \t]*/)[0].length;
+  const headings = [...text.matchAll(/^[ \t]*Scene[ \t]+\d+\b[^\n]*/gim)]
+    .map(m => ({ start: m.index, end: m.index + m[0].length }));
+  const keyRe = new RegExp(`^[ \\t]*${key}:[ \\t]*([^\\n]*)`, "im");
+  if (headings.length) {
+    let i = headings.findLastIndex(h => h.start <= pos);
+    if (i < 0) i = 0;
+    const head = headings[i], next = headings[i + 1];
+    const bodyStart = head.end, bodyEnd = next ? next.start : text.length;
+    const found = keyRe.exec(text.slice(bodyStart, bodyEnd));
+    if (found) {
+      const start = bodyStart + found.index + found[0].length - found[1].length;
+      box.focus();
+      box.setSelectionRange(start, start + found[1].length);
+      return;
+    }
+    const insert = "\n" + line;
+    putText(box, head.end, head.end, insert);
+    box.setSelectionRange(head.end + 1 + valOffset, head.end + insert.length);
+    return;
+  }
+  const found = keyRe.exec(text);
+  if (found) {
+    const start = found.index + found[0].length - found[1].length;
+    box.focus();
+    box.setSelectionRange(start, start + found[1].length);
+    return;
+  }
+  const lineStart = text.lastIndexOf("\n", Math.max(0, pos - 1)) + 1;
+  const lineEnd = text.indexOf("\n", pos) < 0 ? text.length : text.indexOf("\n", pos);
+  if (text.slice(lineStart, lineEnd).trim() === "") {
+    putText(box, lineStart, lineEnd, line);
+    box.setSelectionRange(lineStart + valOffset, lineStart + line.length);
+  } else {
+    const insert = "\n" + line;
+    putText(box, lineEnd, lineEnd, insert);
+    box.setSelectionRange(lineEnd + 1 + valOffset, lineEnd + insert.length);
+  }
+}
+$("effect-buttons").append(...effects.map(([name, line, note]) => {
+  const b = button(name, () => addEffect(line));
+  delete b.dataset.busy;
+  b.append(el("span", { textContent: note }));
+  return b;
+}));
 const draw = planOnly => act("draw", { script: $("script").value, title: $("title").value,
-  aspect: $("aspect").value, plan_only: planOnly });
+  aspect: $("aspect").value, finish: $("painted").checked ? "painted" : "", plan_only: planOnly });
 $("new").onsubmit = async e => { e.preventDefault(); await draw(false); };
 $("lay-out").onclick = () => draw(true);
 $("stop").onclick = () => act("stop");
