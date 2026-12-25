@@ -60,6 +60,46 @@ def test_clock_alone_is_centred_where_score_bar_sits(tmp_path):
         assert (box[1] + box[3]) / 2 == pytest.approx(size[1] * 0.07, abs=2)
 
 
+def test_bracketed_score_and_clock_in_json_narration_are_read_and_not_spoken():
+    raw = json.dumps({"scenes": [{"narration": "Kickoff [Score: 1 - 0] [Clock: 79] goal."}]})
+    scene = parser.parse_script(raw).scenes[0]
+    assert (scene.score, scene.clock, scene.narration) == ("1 - 0", "79", "Kickoff goal.")
+
+
+def test_short_score_box_does_not_shift_when_clock_appears(tmp_path):
+    size = (1080, 1920)
+    plain_path = story.score_bar("ARG 1 - 0 ENG", size, tmp_path)
+    both_path = story.score_bar("ARG 1 - 0 ENG", size, tmp_path, clock="79")
+    mid_y = int(size[1] * 0.07)
+
+    def first_box_edges(path):
+        with Image.open(path) as page:
+            alpha = page.getchannel("A")
+            xs = [x for x in range(size[0]) if alpha.getpixel((x, mid_y)) > 0]
+        assert xs
+        left = xs[0]
+        right = left
+        for x in xs[1:]:
+            if x != right + 1:
+                break
+            right = x
+        return left, right + 1
+
+    assert first_box_edges(both_path) == first_box_edges(plain_path)
+
+
+def test_very_long_score_with_stoppage_time_stays_inside_frame(tmp_path):
+    size = (1080, 1920)
+    path = story.score_bar(
+        "FC Internazionale Milano 4 - 3 Borussia Dortmund", size, tmp_path, clock="90+3"
+    )
+    with Image.open(path) as page:
+        box = page.getchannel("A").getbbox()
+        assert box is not None
+        assert box[0] > 0 and box[2] < size[0]
+        assert box[1] > 0 and box[3] < size[1] * 0.2
+
+
 @pytest.mark.parametrize("size", [(1080, 1920), (1920, 1080)])
 def test_long_score_and_clock_fit_the_frame(tmp_path, size):
     path = story.score_bar("Argentina 4 - 1 England", size, tmp_path, clock="90+3")

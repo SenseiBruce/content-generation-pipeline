@@ -86,16 +86,22 @@ def score_bar(text: str, size: Tuple[int, int], out_dir: Path, clock: str = "") 
         draw.rounded_rectangle(box, radius=pad / 2, fill=fill)
         draw.text((width / 2, middle), label, font=font, fill=ink, anchor="mm")
     else:
+        margin = width * 0.03
+        while font.getlength(words) > width * 0.8 and font_size > 12:
+            font_size = int(font_size * 0.92)
+            font = thumbnail.load_font(font_size)
         pad, gap = font_size * 0.8, font_size * 0.4
         score_w = font.getlength(words) + 2 * pad
         clock_w = font.getlength(minute) + 2 * pad
-        while score_w + gap + clock_w > width * 0.9 and font_size > 12:
+        pair_w = score_w + gap + clock_w
+        while pair_w > width - 2 * margin and font_size > 12:
             font_size = int(font_size * 0.92)
             font = thumbnail.load_font(font_size)
             pad, gap = font_size * 0.8, font_size * 0.4
             score_w = font.getlength(words) + 2 * pad
             clock_w = font.getlength(minute) + 2 * pad
-        left = (width - (score_w + gap + clock_w)) / 2
+            pair_w = score_w + gap + clock_w
+        left = min(width / 2 - score_w / 2, width - margin - pair_w)
         score_box = (left, middle - pad, left + score_w, middle + pad)
         clock_left = left + score_w + gap
         clock_box = (clock_left, middle - pad, clock_left + clock_w, middle + pad)
