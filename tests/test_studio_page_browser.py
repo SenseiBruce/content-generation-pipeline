@@ -201,3 +201,20 @@ def test_the_script_is_looked_at_before_anything_is_paid_for(studio):
     expect(
         page.get_by_role("listitem").filter(has_text="Scene 2: In 2022 he dives.")
     ).to_be_visible()
+
+
+def test_make_three_covers_and_use_one(studio):
+    page, folder = studio
+    page.get_by_label("Script").fill(SCRIPT)
+    page.get_by_role("button", name="Draw the pictures").click()
+    page.get_by_text("Make a cover").click(timeout=SLOW)
+    page.get_by_label("Words on the cover (optional)").fill("Never sleeps")
+    draw = page.get_by_role("button", name="Draw three covers, free")
+    expect(draw).to_be_enabled(timeout=SLOW)
+    draw.click()
+    pick = page.get_by_role("button", name="Use cover 2")
+    expect(pick).to_be_enabled(timeout=SLOW)  # and still open
+    pick.click()
+    expect(page.get_by_text("This is your cover.")).to_be_visible()
+    note = json.loads((folder / "thumbnail.json").read_text(encoding="utf-8"))
+    assert note["text"] == "Never sleeps" and (folder / "thumbnail.jpg").is_file()

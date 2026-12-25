@@ -30,6 +30,7 @@ from studio import (
     captions,
     characters,
     costs,
+    covers,
     director,
     export,
     foley,
@@ -532,6 +533,9 @@ def render(
 
 def _make_thumbnail(plan: VideoPlan, image: Path, folder: Path, opts: Options) -> Optional[Path]:
     """Thumbnail from the hook scene's still. A failure here never fails the video."""
+    if covers.picked(folder) and not (opts.cta or opts.thumb_text):
+        log.info("Keeping the cover you picked: %s", folder / "thumbnail.jpg")
+        return folder / "thumbnail.jpg"
     try:
         return thumbnail.make_thumbnail(
             image,

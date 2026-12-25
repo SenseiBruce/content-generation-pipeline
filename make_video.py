@@ -238,6 +238,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="words on the thumbnail (default: a short headline from the title)",
     )
     p.add_argument(
+        "--covers",
+        type=Path,
+        metavar="FOLDER",
+        help="draw three covers for a video from its own pictures, and stop (free)",
+    )
+    p.add_argument(
+        "--use-cover",
+        type=int,
+        choices=(1, 2, 3),
+        help="with --covers: use this one as the video's thumbnail.jpg",
+    )
+    p.add_argument(
         "--posting-kit",
         type=Path,
         metavar="FOLDER",
@@ -379,6 +391,21 @@ def main(argv: list[str] | None = None) -> int:
             print(ready.text(report))
             good = good and report.ok
         return 0 if good else 1
+
+    if args.covers:
+        from studio import covers
+
+        try:
+            if args.use_cover:
+                print(f"Thumbnail: {covers.use(args.covers, args.use_cover)}")
+                return 0
+            for path in covers.make(args.covers, args.thumb_text):
+                print(path)
+        except (MediaError, OSError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"Use one: python3 make_video.py --covers {args.covers} --use-cover 2")
+        return 0
 
     if args.phone_copy:
         from studio import phone_copy
