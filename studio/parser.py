@@ -70,6 +70,8 @@ VISUAL_LABELS = {
     "background",
     "setting",
 }
+SCORE_LABELS = {"score", "scoreboard"}
+BIG_LABELS = {"big", "big text", "big number", "huge text"}
 TEXT_LABELS = {
     "on-screen text",
     "on screen text",
@@ -126,6 +128,8 @@ class _Draft:
     visual: List[str] = field(default_factory=list)
     motion: List[str] = field(default_factory=list)
     text: List[str] = field(default_factory=list)
+    big: List[str] = field(default_factory=list)
+    score: List[str] = field(default_factory=list)
     sfx: List[str] = field(default_factory=list)
 
     def empty(self) -> bool:
@@ -154,6 +158,8 @@ def _label_kind(label: str) -> Optional[str]:
         ("narration", NARRATION_LABELS),
         ("visual", VISUAL_LABELS),
         ("text", TEXT_LABELS),
+        ("big", BIG_LABELS),
+        ("score", SCORE_LABELS),
         ("sfx", SFX_LABELS),
         ("motion", MOTION_LABELS),
         ("title", TITLE_LABELS),
@@ -197,6 +203,10 @@ def _route(kind: str, value: str, draft: _Draft) -> None:
         draft.visual.append(_strip_quotes(value))
     elif kind == "text":
         draft.text.append(_strip_quotes(value))
+    elif kind == "score":
+        draft.score.append(_strip_quotes(value))
+    elif kind == "big":
+        draft.big.append(_strip_quotes(value))
     elif kind == "sfx":
         draft.sfx.append(value)
     elif kind == "motion":
@@ -262,6 +272,8 @@ def _drafts_to_scenes(drafts: List[_Draft], split_long: bool) -> List[Scene]:
                     motion_prompt=" ".join(draft.motion) if index == 0 else "",
                     on_screen_text=" ".join(draft.text) if index == 0 else "",
                     sfx=sfx if index == 0 else [],
+                    big_text=" ".join(draft.big) if index == 0 else "",
+                    score=" ".join(draft.score) if index == 0 else "",
                 )
             )
     if scenes and (pending_sfx or pending_visual):
@@ -393,6 +405,8 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         motion_prompt=pick("motion_prompt", "motion"),
         on_screen_text=pick("on_screen_text", "caption"),
         sfx=list(sfx) + draft.sfx,
+        big_text=pick("big_text"),
+        score=pick("score"),
     )
 
 

@@ -164,7 +164,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--tts",
         default=os.getenv("STUDIO_TTS", "auto"),
-        choices=["auto", "edge", "elevenlabs", "openai", "kokoro", "voicebox", "silent"],
+        choices=["auto", "edge", "elevenlabs", "openai", "gemini", "kokoro", "voicebox", "silent"],
     )
     p.add_argument(
         "--voice", default=os.getenv("STUDIO_VOICE", ""), help="voice name/id for the TTS provider"
@@ -191,6 +191,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "layers = free, the front of the picture moves apart from the back",
     )
     p.add_argument("--no-llm", action="store_true", help="skip the LLM art director")
+    p.add_argument(
+        "--finish",
+        default="",
+        choices=["painted", "none"],
+        help="painted = vignette and film grain on every scene (default: the video's own)",
+    )
     p.add_argument(
         "--caption-look",
         default="",
@@ -247,7 +253,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--music", type=Path, help="music file, or a folder of mood folders")
     p.add_argument("--mood", choices=MOODS, default="", help="mood for a --music folder")
-    p.add_argument("--sfx", type=Path, help="folder of sound files for the script's SFX cues")
+    p.add_argument(
+        "--sfx", type=Path, help="folder of sounds for the SFX lines, or 'made' for built-in ones"
+    )
     p.add_argument("--music-volume", type=float, default=0.12)
     p.add_argument(
         "--song", type=Path, help="also write a version with this song on it, and how to post it"
@@ -439,6 +447,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.caption_look:
         plan.caption_look = args.caption_look
+    if args.finish:
+        plan.finish = "" if args.finish == "none" else args.finish
 
     if args.review:
         print(script_check.format_review(plan))

@@ -159,6 +159,10 @@ def run_checks(tts: str = "auto", images: str = "auto", animate: str = "auto") -
         checks.append(_elevenlabs())
     elif tts_name == "kokoro":
         checks.append(_kokoro())
+    elif tts_name == "gemini":
+        found = bool(os.getenv("GEMINI_API_KEY"))
+        detail = "key set" if found else "GEMINI_API_KEY is not set"
+        checks.append(Check("voice", "gemini", found, detail))
     else:
         free = tts == "auto"
         detail = "free voice; set ELEVENLABS_API_KEY to use ElevenLabs" if free else "selected"
