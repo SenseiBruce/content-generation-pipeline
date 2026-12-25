@@ -28,6 +28,9 @@ def slugify(value: str, max_len: int = 48) -> str:
     return (slug or "video")[:max_len].rstrip("-") or "video"
 
 
+MAX_PAUSE = 8.0
+
+
 class Scene(BaseModel):
     """One visual beat of the video: what is said and what is shown."""
 
@@ -43,6 +46,8 @@ class Scene(BaseModel):
     big_text: str = ""
     # The score bar from this scene on; "off" takes it down.
     score: str = ""
+    # Seconds of picture with no voice and no captions before this scene's line.
+    pause: float = Field(default=0.0, ge=0, le=MAX_PAUSE)
     # A picture you supplied: its file name in the assets folder. Empty = AI picture.
     own_picture: str = ""
     # 3D characters in this scene (studio/characters.py). None = a picture, as before.
@@ -101,6 +106,7 @@ class SceneTiming(BaseModel):
     id: int
     start: float
     end: float
+    voice_start: float = 0.0  # later than ``start`` when the scene opens with a pause
     narration: str
     visual: str
     sfx: List[str] = Field(default_factory=list)

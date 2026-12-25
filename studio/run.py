@@ -335,8 +335,10 @@ def render(
         log.info("Images ready for %d scenes", n)
 
     # 2. Timing comes from the voice.
-    lengths = assemble.scene_lengths([a.duration for a in audios])
+    pauses = [s.pause for s in plan.scenes]
+    lengths = assemble.scene_lengths([a.duration for a in audios], pauses=pauses)
     starts = assemble.scene_starts(lengths)
+    spoken_at = [round(start + wait, 3) for start, wait in zip(starts, pauses)]
     transition = opts.transition if n > 1 else 0.0
     if transition:
         transition = min(transition, min(lengths) / 2)
@@ -406,7 +408,7 @@ def render(
     # 4. Assemble picture, sound and captions.
     silent = assemble.join_clips(clips, starts, work / "video_silent.mp4", transition)
     voiceover = assemble.build_voiceover(
-        [Path(a.path) for a in audios], lengths, work, folder / "voiceover.wav"
+        [Path(a.path) for a in audios], lengths, work, folder / "voiceover.wav", pauses
     )
     loudness: Dict[str, Any] = {}
     effects = sfx.place([s.sfx for s in plan.scenes], starts, sounds)
@@ -423,7 +425,7 @@ def render(
         effects=effects,
     )
 
-    words = captions.absolute_words(audios, starts)
+    words = captions.absolute_words(audios, spoken_at)
     titles = [
         (starts[i], starts[i] + lengths[i], s.on_screen_text) for i, s in enumerate(plan.scenes)
     ]
@@ -487,6 +489,7 @@ def render(
                     SceneTiming(
                         id=s.id,
                         start=starts[i],
+                        voice_start=spoken_at[i],
                         end=round(starts[i] + lengths[i], 3),
                         narration=s.narration,
                         visual=s.visual_prompt,

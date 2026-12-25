@@ -49,8 +49,12 @@ _MOVES = [
 ]
 
 
-def scene_lengths(durations: Sequence[float], gap: float = GAP) -> List[float]:
-    return [round(d + gap, 3) for d in durations]
+def scene_lengths(
+    durations: Sequence[float], gap: float = GAP, pauses: Sequence[float] = ()
+) -> List[float]:
+    """Each scene's length: a pause before its voice if it has one, the voice, a short gap."""
+    waits = pauses or [0.0] * len(durations)
+    return [round(wait + d + gap, 3) for wait, d in zip(waits, durations)]
 
 
 def scene_starts(lengths: Sequence[float]) -> List[float]:
@@ -131,13 +135,27 @@ def join_clips(
 
 
 def build_voiceover(
-    audio_paths: Sequence[Path], lengths: Sequence[float], work: Path, out: Path
+    audio_paths: Sequence[Path],
+    lengths: Sequence[float],
+    work: Path,
+    out: Path,
+    pauses: Sequence[float] = (),
 ) -> Path:
     padded: List[Path] = []
     for i, (path, length) in enumerate(zip(audio_paths, lengths)):
         p = work / f"pad_{i:02d}.wav"
+        wait = f"adelay={round(pauses[i] * 1000)}:all=1," if pauses and pauses[i] else ""
         run_ffmpeg(
-            ["-i", str(path), "-af", "aresample=48000,apad", "-t", f"{length:.3f}", "-ac", "2"]
+            [
+                "-i",
+                str(path),
+                "-af",
+                f"aresample=48000,{wait}apad",
+                "-t",
+                f"{length:.3f}",
+                "-ac",
+                "2",
+            ]
             + ["-c:a", "pcm_s16le", str(p)]
         )
         padded.append(p)

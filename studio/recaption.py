@@ -45,7 +45,9 @@ def recaption(folder: Path, look: str = "") -> List[Path]:
 def _burn(film: Path, assets: Path, plan: VideoPlan) -> Path:
     timeline = json.loads((film / "timeline.json").read_text(encoding="utf-8"))
     audios, titles = _spoken(timeline, assets, plan)
-    words = captions.absolute_words(audios, [s["start"] for s in timeline["scenes"]])
+    words = captions.absolute_words(
+        audios, [s.get("voice_start", s["start"]) for s in timeline["scenes"]]
+    )
     width, height = timeline["resolution"]
     # Written beside the old files first, so a failure leaves the video as it was.
     new_ass, new_final = film / ".new-captions.ass", film / ".new-final.mp4"

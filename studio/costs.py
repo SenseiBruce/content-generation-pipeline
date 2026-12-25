@@ -253,14 +253,15 @@ def estimate(
     items: List[Item] = []
     for scene in plan.scenes:
         seconds = scene_seconds(scene.narration)
+        on_screen = seconds + scene.pause
         chars = len(scene.narration)
         items.append(voice_item(providers["tts"], scene.id, chars, seconds, rates))
         images = picture_provider(scene, providers["images"])
         items.append(image_item(images, scene.id, plan.aspect_ratio, rates))
         if scene.stage:
-            items.append(motion_item("characters", scene.id, seconds, rates))
+            items.append(motion_item("characters", scene.id, on_screen, rates))
         elif providers.get("animate", "kenburns") != "kenburns":
-            items.append(motion_item(providers["animate"], scene.id, seconds, rates))
+            items.append(motion_item(providers["animate"], scene.id, on_screen, rates))
     return items
 
 

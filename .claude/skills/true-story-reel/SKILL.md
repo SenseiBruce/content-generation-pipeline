@@ -72,7 +72,8 @@ python3 make_video.py --phone-copy data/videos/<slug>    # the small copy
 ```
 
 - Your own pictures: add `--picture 1=01.png --picture 2=02.png`.
-- `Big:` in the script is huge type behind the person, `Score:` a score bar, `SFX:` a sound.
+- `Big:` in the script is huge type behind the person, `Score:` a score bar, `SFX:` a sound,
+  `Pause: 1.5` a silent beat before the line.
 - Voice: `--tts gemini` (Charon), `--tts elevenlabs`, or the free `--tts edge` / `kokoro`.
 
 ## Cost
