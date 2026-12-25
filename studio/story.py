@@ -11,7 +11,7 @@ from typing import List, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from studio import confetti, thumbnail
+from studio import confetti, haze, thumbnail
 from studio.media import probe_duration, run_ffmpeg, short_hash
 
 FINISHES = ("", "painted")
@@ -109,14 +109,17 @@ def dress(
     score: str = "",
     paper: str = "",
     falling: float = 0.0,
+    smoke: str = "",
+    drifting: float = 0.0,
 ) -> Path:
     """``clip`` with its words, score and finish; unchanged if there are none.
 
     ``text`` is big type still to be put on top; ``hit`` shakes and flashes a painted
     scene that has big type, whether it is already in the clip or not. ``paper`` is
     confetti ("on" or its colours), which has been ``falling`` for that many seconds.
+    ``smoke`` is haze, the same way, which has been ``drifting``; the words stay in front of it.
     """
-    if not (text or finish or score or paper):
+    if not (text or finish or score or paper or smoke):
         return clip
     out = clip.with_name(f"{clip.stem}_dressed.mp4")
     grade = _GRADE if finish == "painted" else "null"
@@ -125,6 +128,8 @@ def dress(
     inputs = ["-i", str(clip)]
     steps = [f"[0:v]{grade}[v0]"]
     over = []
+    if smoke:
+        over.append((haze.picture(size, smoke, out_dir), "format=rgba", haze.drift(drifting)))
     if text:
         over.append((big_type(text, size, out_dir), POP_IN, DROP))
     if score:
