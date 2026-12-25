@@ -6,7 +6,7 @@ import shutil
 import pytest
 from PIL import Image
 
-from studio import parser, run, story, underline
+from studio import layers, parser, run, story, underline, visuals
 from studio.media import probe_duration, run_ffmpeg
 
 SIZE = (270, 480)
@@ -128,3 +128,44 @@ def test_render_passes_underline_only_for_that_scene(tmp_path, monkeypatch):
     opts = run.Options(tts="silent", images="placeholder", animate="kenburns", use_llm=False)
     run.render(parser.parse_script(script), tmp_path / "v", opts)
     assert asked == ["gold", "", "skyblue", ""]
+
+
+@needs_ffmpeg
+def test_render_hands_underline_to_layers_animator(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_KENBURNS_UPSCALE", "1")
+    monkeypatch.setattr(layers, "ready", lambda: None)
+    script = (
+        "Title: T\n"
+        "Scene 1\nBig: 1\nUnderline: gold\nVoiceover: Line 1.\n\n"
+        "Scene 2\nBig: 2\nVisual: A pitch\nVoiceover: Line 2.\n\n"
+        "Scene 3\nUnderline: gold\nVisual: A crowd\nVoiceover: Line 3.\n\n"
+        "Scene 4\nBig: 4\nUnderline: skyblue\nVoiceover: Line 4.\n"
+    )
+    calls = {}
+    dressed = []
+
+    def fake_animate(image, motion_prompt, duration, scene_id, aspect, out_dir, provider, **kwargs):
+        calls[scene_id] = kwargs
+        if scene_id == 4:
+            raise layers.NoSubject("nothing stands out")
+        clip = out_dir / f"fake_{scene_id}.mp4"
+        run_ffmpeg(["-f", "lavfi", "-i", "color=c=black:s=270x480:r=30:d=0.5", str(clip)])
+        return clip
+
+    def fake_dress(*args):
+        dressed.append((args[1], args[13]))
+        return args[0]
+
+    monkeypatch.setattr(visuals, "animate_image", fake_animate)
+    monkeypatch.setattr(story, "dress", fake_dress)
+    opts = run.Options(tts="silent", images="placeholder", animate="layers", use_llm=False)
+    opts.workers, opts.captions, opts.thumbnail = 1, False, False
+    run.render(parser.parse_script(script), tmp_path / "v", opts)
+
+    assert calls == {
+        1: {"big_text": "1", "underline": "gold"},
+        2: {"big_text": "2"},
+        3: {},
+        4: {"big_text": "4", "underline": "skyblue"},
+    }
+    assert dressed == [("", "gold"), ("", ""), ("", "gold"), ("4", "skyblue")]

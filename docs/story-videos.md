@@ -46,7 +46,8 @@ scene ends).
 `Underline: on` draws a rough hand-drawn chalk line from left to right under that scene's
 `Big:` words just after they land (0.3 seconds in, taking about 0.4 seconds), then holds
 it until the scene ends. Name a colour with `Underline: gold` or `Underline: skyblue`;
-`Underline: off` turns it off. A scene with no `Big:` words ignores it.
+`Underline: off` turns it off. A scene with no `Big:` words ignores it. With moving layers
+it sits behind the person, just like the `Big:` words.
 
 ```text
 Scene 3
