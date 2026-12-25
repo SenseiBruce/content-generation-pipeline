@@ -75,6 +75,7 @@ SCORE_LABELS = {"score", "scoreboard"}
 CLOCK_LABELS = {"clock", "match clock"}
 CONFETTI_LABELS = {"confetti"}
 HAZE_LABELS = {"haze"}
+SWEEP_LABELS = {"sweep"}
 PAUSE_LABELS = {"pause", "silence", "silent beat"}
 BIG_LABELS = {"big", "big text", "big number", "huge text"}
 TEXT_LABELS = {
@@ -139,6 +140,7 @@ class _Draft:
     pause: float = 0.0
     confetti: str = ""
     haze: str = ""
+    sweep: str = ""
     sfx: List[str] = field(default_factory=list)
 
     def empty(self) -> bool:
@@ -173,6 +175,7 @@ def _label_kind(label: str) -> Optional[str]:
         ("pause", PAUSE_LABELS),
         ("confetti", CONFETTI_LABELS),
         ("haze", HAZE_LABELS),
+        ("sweep", SWEEP_LABELS),
         ("sfx", SFX_LABELS),
         ("motion", MOTION_LABELS),
         ("title", TITLE_LABELS),
@@ -234,6 +237,8 @@ def _route(kind: str, value: str, draft: _Draft) -> None:
         draft.confetti = "" if value.lower() in ("off", "no", "none") else _strip_quotes(value)
     elif kind == "haze":
         draft.haze = "" if value.lower() in ("off", "no", "none") else _strip_quotes(value)
+    elif kind == "sweep":
+        draft.sweep = "" if value.lower() in ("off", "no", "none") else _strip_quotes(value)
     elif kind == "big":
         draft.big.append(_strip_quotes(value))
     elif kind == "sfx":
@@ -307,6 +312,7 @@ def _drafts_to_scenes(drafts: List[_Draft], split_long: bool) -> List[Scene]:
                     pause=draft.pause if index == 0 else 0.0,
                     confetti=draft.confetti,
                     haze=draft.haze,
+                    sweep=draft.sweep if index == 0 else "",
                 )
             )
     if scenes and (pending_sfx or pending_visual):
@@ -436,6 +442,8 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         clock = str(raw_clock)
     else:
         clock = pick("clock") or " ".join(draft.clock)
+    raw_sweep = pick("sweep")
+    sweep_val = ("" if raw_sweep.lower() in ("off", "no", "none") else raw_sweep) or draft.sweep
     return Scene(
         id=int(data.get("id") or index + 1),
         narration=narration,
@@ -448,6 +456,7 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         clock=clock,
         confetti=pick("confetti"),
         haze=pick("haze"),
+        sweep=sweep_val,
         pause=pause_seconds(str(data["pause"])) if data.get("pause") else draft.pause,
     )
 

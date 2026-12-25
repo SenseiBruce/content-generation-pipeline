@@ -421,6 +421,7 @@ def render(
             smoke,
             drifting,
             clocks[i],
+            plan.scenes[i].sweep,
         )
         clips.append(dressed)
     log.info("Rendered %d scene clips", n)

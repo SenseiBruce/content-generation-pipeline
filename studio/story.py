@@ -11,7 +11,7 @@ from typing import List, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from studio import confetti, haze, thumbnail
+from studio import confetti, haze, sweep, thumbnail
 from studio.media import probe_duration, run_ffmpeg, short_hash
 
 FINISHES = ("", "painted")
@@ -154,6 +154,7 @@ def dress(
     smoke: str = "",
     drifting: float = 0.0,
     clock: str = "",
+    light: str = "",
 ) -> Path:
     """``clip`` with its words, score and finish; unchanged if there are none.
 
@@ -162,8 +163,9 @@ def dress(
     confetti ("on" or its colours), which has been ``falling`` for that many seconds.
     ``smoke`` is haze, the same way, which has been ``drifting``; the words stay in front of it.
     ``clock`` is the match minute shown beside the score bar, or centred on its own.
+    ``light`` is a diagonal light sweep passing over the picture and haze once.
     """
-    if not (text or finish or score or clock or paper or smoke):
+    if not (text or finish or score or clock or paper or smoke or light):
         return clip
     out = clip.with_name(f"{clip.stem}_dressed.mp4")
     grade = _GRADE if finish == "painted" else "null"
@@ -174,6 +176,10 @@ def dress(
     over = []
     if smoke:
         over.append((haze.picture(size, smoke, out_dir), "format=rgba", haze.drift(drifting)))
+    if light:
+        over.append(
+            (sweep.picture(size, light, out_dir), "format=rgba", sweep.glide(probe_duration(clip)))
+        )
     if text:
         over.append((big_type(text, size, out_dir), POP_IN, DROP))
     if score or clock:
