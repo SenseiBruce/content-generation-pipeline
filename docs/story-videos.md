@@ -47,7 +47,10 @@ scene ends).
 `Big:` words just after they land (0.3 seconds in, taking about 0.4 seconds), then holds
 it until the scene ends. Name a colour with `Underline: gold` or `Underline: skyblue`;
 `Underline: off` turns it off. A scene with no `Big:` words ignores it. With moving layers
-it sits behind the person, just like the `Big:` words.
+it sits behind the person, just like the `Big:` words. In the studio page
+(`make_video.py --ui`), the closed Effects section under the script box adds any of
+these lines to the scene the cursor is in and lets you tick Painted look for
+`--finish painted`.
 
 ```text
 Scene 3

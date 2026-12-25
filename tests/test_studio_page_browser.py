@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from studio import ui
+from studio import parser, ui
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
@@ -218,3 +218,63 @@ def test_make_three_covers_and_use_one(studio):
     expect(page.get_by_text("This is your cover.")).to_be_visible()
     note = json.loads((folder / "thumbnail.json").read_text(encoding="utf-8"))
     assert note["text"] == "Never sleeps" and (folder / "thumbnail.jpg").is_file()
+
+
+def test_effect_button_adds_to_current_scene_and_selects_value(studio):
+    page, _ = studio
+    box = page.get_by_label("Script")
+    box.fill(SCRIPT)
+    box.evaluate(
+        "b => { const i = b.value.indexOf('Ships'); b.focus(); b.setSelectionRange(i, i); }"
+    )
+    page.locator("#effects > summary").click()
+    page.get_by_role("button", name=re.compile("^Big words")).click()
+
+    expected = (
+        "Title: Light Test\nScene 1\nVoiceover: The light never sleeps.\n\n"
+        "Scene 2\nBig: 79'\nVoiceover: Ships trust it with their lives.\n"
+    )
+    expect(box).to_have_value(expected)
+    assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "79'"
+    assert box.evaluate("b => document.activeElement === b")
+
+    # Clicking again selects the existing value instead of adding a second line.
+    page.get_by_role("button", name=re.compile("^Big words")).click()
+    expect(box).to_have_value(expected)
+    assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "79'"
+
+
+def test_effect_button_works_without_scene_headings(studio):
+    page, _ = studio
+    box = page.get_by_label("Script")
+    box.fill("The light never sleeps.")
+    box.evaluate("b => { b.focus(); b.setSelectionRange(4, 4); }")
+    page.locator("#effects > summary").click()
+    page.get_by_role("button", name=re.compile("^Silent beat")).click()
+
+    expect(box).to_have_value("The light never sleeps.\nPause: 1.5")
+    assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "1.5"
+    assert box.evaluate("b => document.activeElement === b")
+
+
+@pytest.mark.parametrize("heading", ["**Scene {}**", "### Scene {}: The sea", "[Shot {}]"])
+def test_effect_button_knows_the_headings_the_script_reader_knows(studio, heading):
+    page, _ = studio
+    first, second = heading.format(1), heading.format(2)
+    script = (
+        f"{first}\n**Clock:** 12\n**Voiceover:** One.\n\n{second}\n**Voiceover:** Two.\n\n"
+        "**Outro**\n**Voiceover:** Three.\n"
+    )
+    assert [s.narration for s in parser.parse_script(script).scenes] == ["One.", "Two.", "Three."]
+    box = page.get_by_label("Script")
+    box.fill(script)
+    page.locator("#effects > summary").click()
+    for word, picked in (("Two", "79"), ("One", "12"), ("Three", "79")):
+        box.evaluate(
+            "(b, w) => { const i = b.value.indexOf(w); b.focus(); b.setSelectionRange(i, i); }",
+            word,
+        )
+        page.get_by_role("button", name=re.compile("^Clock")).click()
+        assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == picked
+    scenes = parser.parse_script(box.input_value()).scenes
+    assert [s.clock for s in scenes] == ["12", "79", "79"]

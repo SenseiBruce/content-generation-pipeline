@@ -42,6 +42,7 @@ from studio import (
     redo,
     run,
     script_check,
+    story,
 )
 from studio.media import MediaError
 from studio.models import Scene, VideoPlan, slugify
@@ -361,10 +362,13 @@ class Studio:
         script = str(body.get("script", "")).strip()
         title = " ".join(str(body.get("title", "")).split())
         aspect = str(body.get("aspect", ""))
+        finish = str(body.get("finish", ""))
         if not script:
             raise Problem("Paste a script first.")
         if aspect not in ASPECTS:
             raise Problem("Pick a shape for the video.")
+        if finish not in story.FINISHES:
+            raise Problem("Pick a finish for the video.")
         if self.job.running():
             raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
         scripts = self.out / ".scripts"
@@ -374,6 +378,8 @@ class Studio:
         only_plan = body.get("plan_only") is True
         what = "--plan-only" if only_plan else "--storyboard"
         args = [str(saved), what, "--aspect", aspect, "--out", str(self.out)]
+        if finish:
+            args += ["--finish", finish]
         if title:
             args.append(f"--title={title}")
         self.job.start("Laying out the scenes" if only_plan else "Drawing the pictures", args)
