@@ -59,7 +59,7 @@ def test_scenes_in_a_row_share_one_fall(tmp_path, monkeypatch):
     asked = []
 
     def dress(*args):
-        asked.append(args[-2:])
+        asked.append(args[7:9])
         return args[0]
 
     monkeypatch.setattr(story, "dress", dress)

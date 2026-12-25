@@ -24,7 +24,7 @@ personal line. Say it like telling a friend a thing you can hardly believe.
 
 ## The script
 
-The usual labelled script, with four extra lines. `Big:` is huge type for that scene.
+The usual labelled script, with five extra lines. `Big:` is huge type for that scene.
 `Score:` is a small score bar that stays until the next `Score:` or `Score: off`.
 `Pause: 1.5` holds the picture that many seconds with no voice and no captions before
 the scene's line, so the big moment lands in silence. The scene's sound effect plays
@@ -32,6 +32,9 @@ at its start and music carries on. Once or twice in a story is plenty.
 `Confetti: on` lets confetti fall through the scene, or name the colours:
 `Confetti: skyblue white gold`. Give it to scenes in a row and it keeps falling
 across the cut.
+`Haze: on` lets warm gold haze drift over the lower part of the picture, or name the
+colours: `Haze: skyblue`. The words stay in front of it. It suits floodlights, smoke and
+cold mornings; leave most scenes without it.
 
 ```text
 Scene 3
@@ -74,4 +77,4 @@ whoosh, matched to the script's `SFX:` lines.
 ## What the hand-built Argentina v Egypt reel had that this does not
 
 Crowd noise and music tracks (add your own with `--sfx` and `--music`),
-coloured haze and light sweeps, chalk underlines, and a match clock.
+light sweeps, chalk underlines, and a match clock.

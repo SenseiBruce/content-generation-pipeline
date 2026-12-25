@@ -22,7 +22,7 @@ Colour = Tuple[int, int, int]
 USUAL: List[Colour] = [(245, 184, 65), (246, 243, 235), (117, 170, 219)]  # gold, ivory, sky
 
 
-def colours(text: str) -> List[Colour]:
+def colours(text: str, usual: Sequence[Colour] = USUAL) -> List[Colour]:
     """The colours named in ``text`` ("skyblue, white, #F5B841"); the usual ones if none are."""
     found: List[Colour] = []
     for word in text.replace(",", " ").split():
@@ -31,7 +31,7 @@ def colours(text: str) -> List[Colour]:
         except ValueError:
             continue
         found.append((rgb[0], rgb[1], rgb[2]))
-    return found or USUAL
+    return found or list(usual)
 
 
 def _frame(size: Tuple[int, int], t: float, palette: Sequence[Colour]) -> Image.Image:
