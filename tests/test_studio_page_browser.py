@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from studio import ui
+from studio import parser, ui
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
@@ -255,3 +255,26 @@ def test_effect_button_works_without_scene_headings(studio):
     expect(box).to_have_value("The light never sleeps.\nPause: 1.5")
     assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == "1.5"
     assert box.evaluate("b => document.activeElement === b")
+
+
+@pytest.mark.parametrize("heading", ["**Scene {}**", "### Scene {}: The sea", "[Shot {}]"])
+def test_effect_button_knows_the_headings_the_script_reader_knows(studio, heading):
+    page, _ = studio
+    first, second = heading.format(1), heading.format(2)
+    script = (
+        f"{first}\n**Clock:** 12\n**Voiceover:** One.\n\n{second}\n**Voiceover:** Two.\n\n"
+        "**Outro**\n**Voiceover:** Three.\n"
+    )
+    assert [s.narration for s in parser.parse_script(script).scenes] == ["One.", "Two.", "Three."]
+    box = page.get_by_label("Script")
+    box.fill(script)
+    page.locator("#effects > summary").click()
+    for word, picked in (("Two", "79"), ("One", "12"), ("Three", "79")):
+        box.evaluate(
+            "(b, w) => { const i = b.value.indexOf(w); b.focus(); b.setSelectionRange(i, i); }",
+            word,
+        )
+        page.get_by_role("button", name=re.compile("^Clock")).click()
+        assert box.evaluate("b => b.value.slice(b.selectionStart, b.selectionEnd)") == picked
+    scenes = parser.parse_script(box.input_value()).scenes
+    assert [s.clock for s in scenes] == ["12", "79", "79"]

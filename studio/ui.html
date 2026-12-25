@@ -287,13 +287,29 @@ function putText(box, from, to, text) {
   box.setSelectionRange(from, to);
   if (!document.execCommand("insertText", false, text)) box.setRangeText(text, from, to);
 }
+// The headings studio/parser.py knows: "Scene 2", "**Scene 2**", "### Shot 2", "[Part two]", "Hook".
+const sceneLine = new RegExp("^(?:#{1,6}\\s*)?[\\[(]*\\s*(?:scene|shot|segment|part|beat|section|slide)\\s*"
+  + "(?:\\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)?\\b", "i");
+const partLine = new RegExp("^(?:#{1,6}\\s*)?[\\[(]*\\s*(?:hook|intro|introduction|outro|conclusion|cta|"
+  + "call to action|opening|closing|ending)\\b[^:]*$", "i");
+const spoken = /^[\s*_•-]*(?:voice[ -]?over|vo|narrator|narration|voice)[\s*_]*:/im;
+function sceneHeadings(text) {
+  const parts = spoken.test(text), found = [];
+  let start = 0;
+  for (const line of text.split("\n")) {
+    const plain = line.replace(/[*_`]/g, "").replace(/^\s*(?:[-•>]|\d+[.)])\s+/, "").trim();
+    if (sceneLine.test(plain) || (parts && partLine.test(plain)))
+      found.push({ start, end: start + line.length });
+    start += line.length + 1;
+  }
+  return found;
+}
 function addEffect(line) {
   const box = $("script"), text = box.value, pos = box.selectionStart;
   const key = line.slice(0, line.indexOf(":"));
   const valOffset = line.match(/^[^:]+:[ \t]*/)[0].length;
-  const headings = [...text.matchAll(/^[ \t]*Scene[ \t]+\d+\b[^\n]*/gim)]
-    .map(m => ({ start: m.index, end: m.index + m[0].length }));
-  const keyRe = new RegExp(`^[ \\t]*${key}:[ \\t]*([^\\n]*)`, "im");
+  const headings = sceneHeadings(text);
+  const keyRe = new RegExp(`^[ \\t]*(?:[-•*][ \\t]+)?[*_]*${key}[*_]*:[*_]*[ \\t]*([^\\n]*)`, "im");
   if (headings.length) {
     let i = headings.findLastIndex(h => h.start <= pos);
     if (i < 0) i = 0;
