@@ -52,6 +52,8 @@ class Scene(BaseModel):
     confetti: str = ""
     # "on", or colours, for haze drifting over this scene's picture.
     haze: str = ""
+    # "on", or a colour, for a light sweep gliding over this scene's picture.
+    sweep: str = ""
     # Seconds of picture with no voice and no captions before this scene's line.
     pause: float = Field(default=0.0, ge=0, le=MAX_PAUSE)
     # A picture you supplied: its file name in the assets folder. Empty = AI picture.
