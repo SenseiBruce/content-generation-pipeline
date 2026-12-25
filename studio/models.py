@@ -46,6 +46,8 @@ class Scene(BaseModel):
     big_text: str = ""
     # The score bar from this scene on; "off" takes it down.
     score: str = ""
+    # The match clock from this scene on; "off" takes it down.
+    clock: str = ""
     # "on", or colours, for confetti falling through this scene.
     confetti: str = ""
     # "on", or colours, for haze drifting over this scene's picture.

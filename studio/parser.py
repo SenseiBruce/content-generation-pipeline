@@ -72,6 +72,7 @@ VISUAL_LABELS = {
     "setting",
 }
 SCORE_LABELS = {"score", "scoreboard"}
+CLOCK_LABELS = {"clock", "match clock"}
 CONFETTI_LABELS = {"confetti"}
 HAZE_LABELS = {"haze"}
 PAUSE_LABELS = {"pause", "silence", "silent beat"}
@@ -134,6 +135,7 @@ class _Draft:
     text: List[str] = field(default_factory=list)
     big: List[str] = field(default_factory=list)
     score: List[str] = field(default_factory=list)
+    clock: List[str] = field(default_factory=list)
     pause: float = 0.0
     confetti: str = ""
     haze: str = ""
@@ -167,6 +169,7 @@ def _label_kind(label: str) -> Optional[str]:
         ("text", TEXT_LABELS),
         ("big", BIG_LABELS),
         ("score", SCORE_LABELS),
+        ("clock", CLOCK_LABELS),
         ("pause", PAUSE_LABELS),
         ("confetti", CONFETTI_LABELS),
         ("haze", HAZE_LABELS),
@@ -223,6 +226,8 @@ def _route(kind: str, value: str, draft: _Draft) -> None:
         draft.text.append(_strip_quotes(value))
     elif kind == "score":
         draft.score.append(_strip_quotes(value))
+    elif kind == "clock":
+        draft.clock.append(_strip_quotes(value))
     elif kind == "pause":
         draft.pause = pause_seconds(value)
     elif kind == "confetti":
@@ -298,6 +303,7 @@ def _drafts_to_scenes(drafts: List[_Draft], split_long: bool) -> List[Scene]:
                     sfx=sfx if index == 0 else [],
                     big_text=" ".join(draft.big) if index == 0 else "",
                     score=" ".join(draft.score) if index == 0 else "",
+                    clock=" ".join(draft.clock) if index == 0 else "",
                     pause=draft.pause if index == 0 else 0.0,
                     confetti=draft.confetti,
                     haze=draft.haze,
@@ -425,6 +431,11 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         pick("narration", "voice_over", "voiceover", "text", "vo", "script"), draft
     )
     visual = pick("visual_prompt", "image_prompt", "imagePrompt", "visual", "visuals")
+    raw_clock = data.get("clock")
+    if isinstance(raw_clock, int) and not isinstance(raw_clock, bool):
+        clock = str(raw_clock)
+    else:
+        clock = pick("clock") or " ".join(draft.clock)
     return Scene(
         id=int(data.get("id") or index + 1),
         narration=narration,
@@ -433,7 +444,8 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         on_screen_text=pick("on_screen_text", "caption"),
         sfx=list(sfx) + draft.sfx,
         big_text=pick("big_text"),
-        score=pick("score"),
+        score=pick("score") or " ".join(draft.score),
+        clock=clock,
         confetti=pick("confetti"),
         haze=pick("haze"),
         pause=pause_seconds(str(data["pause"])) if data.get("pause") else draft.pause,

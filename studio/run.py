@@ -385,6 +385,7 @@ def render(
 
     size = plan.resolution
     scores = story.scores([s.score for s in plan.scenes])
+    clocks = story.clocks([s.clock for s in plan.scenes])
     for i in staged:
         log.info("Scene %d: filming its characters", plan.scenes[i].id)
         motion[i] = characters.clip(plan.scenes[i], clip_lengths[i], size, assets, images[i])
@@ -419,6 +420,7 @@ def render(
             falling,
             smoke,
             drifting,
+            clocks[i],
         )
         clips.append(dressed)
     log.info("Rendered %d scene clips", n)

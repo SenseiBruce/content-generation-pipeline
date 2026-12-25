@@ -24,8 +24,11 @@ personal line. Say it like telling a friend a thing you can hardly believe.
 
 ## The script
 
-The usual labelled script, with five extra lines. `Big:` is huge type for that scene.
+The usual labelled script, with six extra lines. `Big:` is huge type for that scene.
 `Score:` is a small score bar that stays until the next `Score:` or `Score: off`.
+`Clock: 79` (or `Clock: 90+3`) puts the match minute (`79'`, `90+3'`) in a small box to the
+right of the score bar, or centred on its own when no score is showing. Like `Score:`, it
+stays until the next `Clock:` or `Clock: off`.
 `Pause: 1.5` holds the picture that many seconds with no voice and no captions before
 the scene's line, so the big moment lands in silence. The scene's sound effect plays
 at its start and music carries on. Once or twice in a story is plenty.
@@ -77,4 +80,4 @@ whoosh, matched to the script's `SFX:` lines.
 ## What the hand-built Argentina v Egypt reel had that this does not
 
 Crowd noise and music tracks (add your own with `--sfx` and `--music`),
-light sweeps, chalk underlines, and a match clock.
+light sweeps, and chalk underlines.
