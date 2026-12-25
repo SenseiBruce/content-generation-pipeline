@@ -11,6 +11,7 @@ what tends to cost views on Shorts:
 * a scene that keeps one picture on screen for more than about 12 seconds
 * a scene so short it flashes by
 * the same narration twice, or a missing or over-long title
+* a score bar that goes down, jumps by two goals, or disagrees with the big type
 
 ``split_long_scenes(plan)`` fixes the long-scene case: it cuts a scene's
 narration at sentence breaks (then commas, then the middle) into scenes short
@@ -31,6 +32,7 @@ from typing import List, Optional, Tuple
 
 from studio.assemble import GAP as SCENE_GAP
 from studio.models import Scene, VideoPlan
+from studio.story import scores
 
 WORDS_PER_SECOND = float(os.getenv("STUDIO_WORDS_PER_SECOND", "2.6"))
 HOOK_SECONDS = 4.0
@@ -121,6 +123,7 @@ def review(plan: VideoPlan) -> List[Finding]:
         if key and key in seen:
             out.append(Finding("warn", f"same narration as scene {seen[key]}", s.id))
         seen.setdefault(key, s.id)
+    out += _score_findings(plan)
 
     title = plan.title.strip()
     if not title or title == "Untitled video":
@@ -157,13 +160,52 @@ _CHECKABLE = re.compile(
 
 
 def claims(plan: VideoPlan) -> List[Tuple[int, str]]:
-    """The spoken lines most worth a fact check, with their scene. Not every fact there is."""
-    return [
-        (scene.id, line)
-        for scene in plan.scenes
-        for line in _SENTENCE.split(scene.narration.strip())
-        if _CHECKABLE.search(line)
-    ]
+    """The lines most worth a fact check, with their scene. Not every fact there is."""
+    found = []
+    for scene in plan.scenes:
+        spoken = _SENTENCE.split(scene.narration.strip())
+        found += [(scene.id, line) for line in spoken if _CHECKABLE.search(line)]
+        if _SCORE.match(scene.score.strip()):
+            found.append((scene.id, f"Score bar: {scene.score.strip()}"))
+    return found
+
+
+_SCORE = re.compile(r"^(\D*?)\s*(\d{1,3})\s*[-\u2013:]\s*(\d{1,3})\s*(\D*)$")
+
+
+def _read_score(text: str) -> Optional[Tuple[Tuple[str, str], int, int]]:
+    """``Argentina 2-1 England`` as (the two names, 2, 1); None for anything else."""
+    found = _SCORE.match(text.strip())
+    if not found:
+        return None
+    return (_norm(found[1]), _norm(found[4])), int(found[2]), int(found[3])
+
+
+def _score_findings(plan: VideoPlan) -> List[Finding]:
+    """A score bar that looks wrong: it drops, jumps two goals, or argues with the big type."""
+    out: List[Finding] = []
+    showing = [_read_score(line) for line in scores([s.score for s in plan.scenes])]
+    for i, scene in enumerate(plan.scenes):
+        now, before = showing[i], showing[i - 1] if i else None
+        if now and before and now[0] == before[0]:
+            step = f"the score goes from {before[1]}-{before[2]} to {now[1]}-{now[2]}"
+            up = (now[1] - before[1], now[2] - before[2])
+            if min(up) < 0:
+                out.append(Finding("warn", f"{step}; is that right?", scene.id))
+            elif max(up) > 1 and max(now[1:]) < 10:  # goals, not runs or basketball points
+                out.append(Finding("warn", f"{step}; was a goal left out before this?", scene.id))
+        big = _read_score(scene.big_text)
+        # Big type may give the score from the other side.
+        if big and big[0] == ("", "") and now and sorted(big[1:]) != sorted(now[1:]):
+            out.append(
+                Finding(
+                    "warn",
+                    f"the big type says {scene.big_text.strip()} while the score bar says "
+                    f"{now[1]}-{now[2]}",
+                    scene.id,
+                )
+            )
+    return out
 
 
 def format_claims(plan: VideoPlan) -> str:

@@ -1,7 +1,9 @@
 from pathlib import Path
 
+import pytest
+
 import make_video
-from studio import script_check
+from studio import parser, script_check
 from studio.models import Scene, VideoPlan
 
 
@@ -159,3 +161,56 @@ def test_the_review_lists_them(tmp_path, capsys):
 def test_only_the_terminal_is_told_which_flag_to_type():
     found = script_check.review(_plan("Gold just hit a record.", _words(40)))[0]
     assert "--split-long" in str(found) and "--" not in found.message
+
+
+def _match(*scenes):
+    """A plan from (score, big type) pairs."""
+    made = [
+        Scene(id=i + 1, narration=f"Line number {i} of the story.", score=s, big_text=b)
+        for i, (s, b) in enumerate(scenes)
+    ]
+    return VideoPlan(title="Match", scenes=made)
+
+
+def _score_warnings(*scenes):
+    return [(f.scene, f.message) for f in script_check.review(_match(*scenes)) if "sc" in f.message]
+
+
+@pytest.mark.parametrize(
+    "scenes, scene, words",
+    [
+        ([("ARG 2-1 ENG", ""), ("", ""), ("ARG 1-1 ENG", "")], 3, "2-1 to 1-1; is that right?"),
+        ([("Argentina 2-0 England", ""), ("Argentina 4-1 England", "")], 2, "2-0 to 4-1; was"),
+        ([("ARG 2-1 ENG", "3-1")], 1, "big type says 3-1 while the score bar says 2-1"),
+    ],
+)
+def test_a_score_that_cannot_be_right_is_flagged(scenes, scene, words):
+    [(where, message)] = _score_warnings(*scenes)
+    assert where == scene and words in message
+
+
+@pytest.mark.parametrize(
+    "scenes",
+    [
+        [("ARG 0-0 ENG", ""), ("ARG 1-0 ENG", "1"), ("", "1-0"), ("ARG 1–1 ENG", "1-1")],
+        [("ARG 3-0 ENG", ""), ("off", ""), ("ARG 0-0 ENG", "")],  # the next match
+        [("ARG 3-0 ENG", ""), ("ARG 0-0 PER", "")],
+        [("LAL 88-90 BOS", ""), ("LAL 101-99 BOS", "")],  # points come in bunches
+        [("India 183 all out", ""), ("ARG 2-1 ENG", "1971-72")],
+        [("ARG 1-0 ENG", ""), ("ARG 2-1 ENG", "")],  # the other side's goal, not told
+        [("ARG 1-2 ENG", "2-1")],  # told from the other side
+    ],
+)
+def test_a_score_that_adds_up_is_left_alone(scenes):
+    assert _score_warnings(*scenes) == []
+
+
+def test_scores_are_on_the_fact_list():
+    assert (1, "Score bar: ARG 2-1 ENG") in script_check.claims(_match(("ARG 2-1 ENG", "")))
+    assert all("bar" not in line for _, line in script_check.claims(_match(("off", ""))))
+
+
+def test_the_example_story_has_a_score_that_adds_up():
+    text = Path("examples/story_argentina_1971.txt").read_text(encoding="utf-8")
+    plan = parser.parse_script(text)
+    assert not [f for f in script_check.review(plan) if "score" in f.message]
