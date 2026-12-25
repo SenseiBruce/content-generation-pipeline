@@ -426,6 +426,21 @@ folder to another computer, write them again there:
 python3 make_video.py --export-timeline data/videos/<slug>
 ```
 
+### Three covers to pick from
+
+```bash
+python3 make_video.py --covers data/videos/<slug>                 # draws three
+python3 make_video.py --covers data/videos/<slug> --use-cover 2   # keeps the second
+```
+
+Draws three covers from the video's own pictures, each a different picture and layout:
+the opening picture with bold words, a big number (from a `Big:` line) with the words
+under it, and a darker one with the words at the foot. Free, no model is asked. The
+words are the title's headline; `--thumb-text "..."` gives your own. Instagram cuts a
+tall cover to 3:4 on your profile, so the words stay inside that part. The one you use
+becomes `thumbnail.jpg`, and making the video again keeps it. In the `--ui` page it is
+"Make a cover" under each video, as soon as its pictures are drawn.
+
 ### Words to post it with
 
 ```bash

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from studio import run, ui
+from studio import covers, run, ui
 from studio.models import Scene, VideoPlan
 
 TOKEN = "t0ken"
@@ -397,3 +397,24 @@ def test_script_problems_show_before_anything_is_drawn(site):
     assert "--" not in json.dumps(video["advice"])  # flags are for the terminal
     assert video["facts"] == [{"scene": 1, "text": "Gold rose in 1980."}]
     assert video["seconds"] > 20
+
+
+def test_covers_are_drawn_and_one_is_picked(site):
+    ask, started, folder = site
+
+    def shown():
+        return json.loads(ask("GET", "/api/state")[2])["videos"][0]
+
+    assert ask("POST", "/api/covers", {"slug": "gold", "words": " --out x"})[0] == 200
+    assert started[-1][1] == ["--covers", str(folder), "--thumb-text=--out x"]
+    assert ask("POST", "/api/use_cover", {"slug": "gold", "cover": 2})[0] == 400
+    assert shown()["covers"] == [] and shown()["cover"] == 0
+
+    Image.new("RGB", (72, 128)).save(folder / "assets" / "image_01_a.png")
+    covers.make(folder)
+    assert [url.split("?")[0] for url in shown()["covers"]] == [
+        f"/files/gold/covers/cover_{n}.jpg" for n in (1, 2, 3)
+    ]
+    assert ask("POST", "/api/use_cover", {"slug": "gold", "cover": 2})[0] == 200
+    assert shown()["cover"] == 2 and (folder / "thumbnail.jpg").is_file()
+    assert ask("POST", "/api/use_cover", {"slug": "gold", "cover": 9})[0] == 400

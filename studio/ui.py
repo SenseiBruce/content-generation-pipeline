@@ -32,6 +32,7 @@ from urllib.parse import quote, unquote, urlsplit
 from studio import (
     captions,
     characters,
+    covers,
     kokoro,
     layers,
     own_picture,
@@ -186,6 +187,8 @@ class Studio:
             "check": self.last_check(folder),
             "phone": self.newer(folder, f"final{phone_copy.SUFFIX}.mp4"),
             "posting": _text(folder / posting.FILE_NAME),
+            "covers": self.covers(folder),
+            "cover": covers.showing(folder),
             "scenes": [
                 {
                     "id": s.id,
@@ -197,6 +200,10 @@ class Studio:
                 for s in plan.scenes
             ],
         }
+
+    def covers(self, folder: Path) -> List[str]:
+        made = [self.url(folder / covers.FOLDER / f"cover_{n}.jpg") for n in (1, 2, 3)]
+        return [url for url in made if url] if all(made) else []
 
     def url(self, path: Path) -> Optional[str]:
         if not path.is_file():
@@ -274,6 +281,20 @@ class Studio:
             self.look(self.folder(str(body.get("slug", ""))), str(body.get("look", "")))
         elif action == "pick":
             self.pick(self.folder(str(body.get("slug", ""))), body)
+        elif action == "covers":
+            folder = self.folder(str(body.get("slug", "")))
+            words = str(body.get("words", "")).strip()
+            self.job.start(
+                "Drawing three covers",
+                ["--covers", str(folder), *([f"--thumb-text={words}"] if words else [])],
+            )
+        elif action == "use_cover":
+            if self.job.running():
+                raise Problem("Something is still being made. Wait for it, or stop it first.", 409)
+            try:
+                covers.use(self.folder(str(body.get("slug", ""))), _whole(body.get("cover")))
+            except (MediaError, OSError) as exc:
+                raise Problem(str(exc)) from exc
         elif action in ("check", "phone", "posting"):
             self.finish(action, self.folder(str(body.get("slug", ""))))
         elif action in ("redo", "reword", "ai_picture", "pictures", "sample", "render"):
