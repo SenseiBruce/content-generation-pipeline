@@ -18,7 +18,7 @@ from studio.media import short_hash
 USUAL: List[Colour] = [(255, 248, 232)]  # warm white, like stadium light
 START = 0.3  # seconds into the scene before the sweep begins
 DURATION = 1.2  # seconds for the band to glide across
-STRENGTH = 0.35  # at most ~35% strength, so faces stay clear
+STRENGTH = 0.28  # at most 28% strength, so faces stay clear
 SMALL = 4  # drawn smaller; the band is all soft falloff, so nothing is lost
 
 
@@ -39,7 +39,7 @@ def picture(size: Tuple[int, int], named: str, out_dir: Path) -> Path:
         return out
     width, height = size
     slant = height * 0.22
-    band_w = width * 0.30
+    band_w = width * 0.55
     png_w = max(8, int(slant + band_w) // 2 * 2)
     w = max(8, png_w // SMALL)
     h = max(8, height // SMALL)
