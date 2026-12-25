@@ -46,6 +46,8 @@ class Scene(BaseModel):
     big_text: str = ""
     # The score bar from this scene on; "off" takes it down.
     score: str = ""
+    # "on", or colours, for confetti falling through this scene.
+    confetti: str = ""
     # Seconds of picture with no voice and no captions before this scene's line.
     pause: float = Field(default=0.0, ge=0, le=MAX_PAUSE)
     # A picture you supplied: its file name in the assets folder. Empty = AI picture.

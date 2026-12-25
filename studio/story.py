@@ -11,8 +11,8 @@ from typing import List, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from studio import thumbnail
-from studio.media import run_ffmpeg, short_hash
+from studio import confetti, thumbnail
+from studio.media import probe_duration, run_ffmpeg, short_hash
 
 FINISHES = ("", "painted")
 GOLD = (245, 184, 65, 255)
@@ -107,13 +107,16 @@ def dress(
     out_dir: Path,
     hit: bool = False,
     score: str = "",
+    paper: str = "",
+    falling: float = 0.0,
 ) -> Path:
     """``clip`` with its words, score and finish; unchanged if there are none.
 
     ``text`` is big type still to be put on top; ``hit`` shakes and flashes a painted
-    scene that has big type, whether it is already in the clip or not.
+    scene that has big type, whether it is already in the clip or not. ``paper`` is
+    confetti ("on" or its colours), which has been ``falling`` for that many seconds.
     """
-    if not (text or finish or score):
+    if not (text or finish or score or paper):
         return clip
     out = clip.with_name(f"{clip.stem}_dressed.mp4")
     grade = _GRADE if finish == "painted" else "null"
@@ -129,9 +132,16 @@ def dress(
     for i, (picture, prepare, where) in enumerate(over, 1):
         inputs += ["-loop", "1", "-framerate", "30", "-i", str(picture)]
         steps.append(f"[{i}:v]{prepare}[t{i}];[v{i - 1}][t{i}]overlay={where}:shortest=1[v{i}]")
-    steps.append(f"[v{len(over)}]setsar=1,format=yuv420p[v]")
+    if paper:
+        film = clip.with_name(f"{clip.stem}_confetti.mov")
+        inputs += ["-i", str(confetti.film(size, probe_duration(clip), paper, film, falling))]
+        steps.append(f"[v{len(over)}][{len(over) + 1}:v]overlay=shortest=0:eof_action=pass[paper]")
+    last = "paper" if paper else f"v{len(over)}"
+    steps.append(f"[{last}]setsar=1,format=yuv420p[v]")
     run_ffmpeg(
         [*inputs, "-filter_complex", ";".join(steps), "-map", "[v]", "-an"]
         + ["-c:v", "libx264", "-preset", "medium", "-crf", "19", str(out)]
     )
+    if paper:
+        film.unlink()  # large, and quick to draw again
     return out
