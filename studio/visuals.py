@@ -320,10 +320,12 @@ def animate_image(
     aspect: str,
     out_dir: Path,
     provider: str = "fal",
+    big_text: str = "",
 ) -> Path:
     """Turn a still into a moving shot: moving layers, or Kling or fal.ai image-to-video."""
     if provider == "layers":
-        return layers.animate(image, duration, scene_id, RESOLUTIONS[aspect], out_dir)
+        size = RESOLUTIONS[aspect]
+        return layers.animate(image, duration, scene_id, size, out_dir, big_text)
     if provider == "kling":
         from studio import kling
 

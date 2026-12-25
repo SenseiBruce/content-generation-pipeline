@@ -39,6 +39,10 @@ class Scene(BaseModel):
     motion_prompt: str = ""
     on_screen_text: str = ""
     sfx: List[str] = Field(default_factory=list)
+    # Huge type for a year, a score or a count; with --animate layers it sits behind the person.
+    big_text: str = ""
+    # The score bar from this scene on; "off" takes it down.
+    score: str = ""
     # A picture you supplied: its file name in the assets folder. Empty = AI picture.
     own_picture: str = ""
     # 3D characters in this scene (studio/characters.py). None = a picture, as before.
@@ -65,6 +69,8 @@ class VideoPlan(BaseModel):
     script_key: str = ""
     # A name from captions.LOOKS. Empty = STUDIO_CAPTION_LOOK, else today's default.
     caption_look: str = ""
+    # "painted" adds a vignette and film grain to every scene. Empty = none.
+    finish: str = ""
 
     @property
     def slug(self) -> str:

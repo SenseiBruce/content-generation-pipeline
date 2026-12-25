@@ -15,11 +15,11 @@ import hashlib
 import threading
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, List, NamedTuple, Tuple
+from typing import Any, List, NamedTuple, Optional, Tuple
 
 from PIL import Image, ImageFilter, ImageOps
 
-from studio import local_models
+from studio import local_models, story
 from studio.media import run_ffmpeg, short_hash
 
 FPS = 30
@@ -209,10 +209,21 @@ def _zoompan(
     return f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={size}:fps={FPS}"
 
 
+def _between() -> str:
+    """The third picture (big type) laid over the back, before the front goes on."""
+    return f"[2:v]{story.POP_IN}[t];[b][t]overlay={story.DROP}:format=yuv444[b2];"
+
+
 def film(
-    back: Path, front: Path, length: float, index: int, size: Tuple[int, int], out: Path
+    back: Path,
+    front: Path,
+    length: float,
+    index: int,
+    size: Tuple[int, int],
+    out: Path,
+    behind: Optional[Path] = None,
 ) -> Path:
-    """Move the two layers for ``length`` seconds."""
+    """Move the two layers for ``length`` seconds, with ``behind`` (big type) between them."""
     move = MOVES[index % len(MOVES)]
     frames = max(int(round(length * FPS)), 1)
     dims = f"{size[0]}x{size[1]}"
@@ -222,13 +233,16 @@ def film(
         f"{_zoompan(move.back, (0.5, 0.45), move.slide, frames, dims)}[b];"
         f"[1:v]{big},format=yuva444p,"
         f"{_zoompan(move.front, _anchor(front), -move.slide, frames, dims)}[f];"
-        "[b][f]overlay=format=yuv444,setsar=1,format=yuv420p[v]"
+        + (_between() if behind else "")
+        + ("[b2]" if behind else "[b]")
+        + "[f]overlay=format=yuv444,setsar=1,format=yuv420p[v]"
     )
     still = ["-loop", "1", "-framerate", str(FPS), "-i"]
     part = out.with_name(f".{out.name}")
+    extra = [*still, str(behind)] if behind else []
     try:
         run_ffmpeg(
-            [*still, str(back), *still, str(front), "-filter_complex", graph, "-map", "[v]"]
+            [*still, str(back), *still, str(front), *extra, "-filter_complex", graph, "-map", "[v]"]
             + ["-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "14"]
             + ["-an", str(part)]
         )
@@ -239,14 +253,21 @@ def film(
 
 
 def animate(
-    image: Path, duration: float, scene_id: int, size: Tuple[int, int], out_dir: Path
+    image: Path,
+    duration: float,
+    scene_id: int,
+    size: Tuple[int, int],
+    out_dir: Path,
+    big_text: str = "",
 ) -> Path:
     """A clip of ``image`` with depth, reused when nothing about it changed."""
     seconds = round(duration, 2)
-    key = short_hash("layers", VERSION, _mark(image), seconds, *size)
+    words = [big_text] if big_text else []
+    key = short_hash("layers", VERSION, _mark(image), seconds, *size, *words)
     out = out_dir / f"motion_{scene_id:02d}_{key}.mp4"
     if not (out.exists() and out.stat().st_size > 1000):
         ready()
         back, front = split(image, size, out_dir)
-        film(back, front, seconds, scene_id - 1, size, out)
+        behind = story.big_type(big_text, size, out_dir) if big_text else None
+        film(back, front, seconds, scene_id - 1, size, out, behind)
     return out

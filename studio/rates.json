@@ -7,6 +7,7 @@
     "voicebox": {"unit": "1k_chars", "price": 0.0, "note": "runs on your own machine"},
     "elevenlabs": {"unit": "1k_chars", "price": 0.08, "note": "Multilingual v2/v3 API price"},
     "elevenlabs-flash": {"unit": "1k_chars", "price": 0.04, "note": "Flash and Turbo models"},
+    "gemini": {"unit": "1k_chars", "price": null, "note": "free tier has a small daily limit; paid keys are billed, price not checked"},
     "openai": {"unit": "minute", "price": 0.015, "note": "gpt-4o-mini-tts; OpenAI bills audio tokens, this per-minute figure is a widely reported estimate"}
   },
   "images": {

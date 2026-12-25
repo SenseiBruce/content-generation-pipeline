@@ -34,7 +34,7 @@ import re
 import time
 from functools import partial
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pipeline import http_client
 from studio import kokoro
@@ -45,6 +45,7 @@ DEFAULT_VOICES = {
     "edge": "en-US-AndrewMultilingualNeural",
     "elevenlabs": "JBFqnCBsd6RMkjVDRZzb",
     "openai": "onyx",
+    "gemini": "Charon",
     "kokoro": "bm_george",
     "voicebox": "",
     "silent": "",
@@ -207,6 +208,48 @@ def _openai(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     return None
 
 
+def _wav_in(data: Any) -> Optional[bytes]:
+    """The audio in a Gemini reply: the first long base64 ``data`` field."""
+    if isinstance(data, dict):
+        found = data.get("data")
+        if isinstance(found, str) and len(found) > 2000:
+            return base64.b64decode(found)
+        data = list(data.values())
+    if isinstance(data, list):
+        for item in data:
+            audio = _wav_in(item)
+            if audio:
+                return audio
+    return None
+
+
+def _gemini(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
+    key = os.getenv("GEMINI_API_KEY", "")
+    if not key:
+        raise VoiceSetupError("GEMINI_API_KEY is not set")
+    part: Dict[str, Any] = {"type": "text", "text": text}
+    style = os.getenv("STUDIO_VOICE_INSTRUCTIONS")
+    if style:
+        part["annotations"] = [{"type": "speech_metadata", "style": style}]
+    resp = http_client.post(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+        json={
+            "model": os.getenv("GEMINI_TTS_MODEL") or "gemini-3.8-flash-lite-tts",
+            "input": [{"type": "user_input", "content": [part]}],
+            "response_format": {"type": "audio"},
+            "generation_config": {"speech_config": [{"voice": voice}]},
+        },
+        timeout=300,
+    )
+    resp.raise_for_status()
+    audio = _wav_in(resp.json())
+    if not audio:
+        raise EmptyAudio("gemini returned no audio")
+    out.write_bytes(audio)
+    return None
+
+
 def _voicebox(text: str, voice: str, out: Path) -> Optional[List[WordTiming]]:
     import agents.voicer as voicer
 
@@ -232,6 +275,7 @@ PROVIDERS: Dict[str, Tuple[Callable[[str, str, Path], Optional[List[WordTiming]]
     "edge": (_edge, "mp3"),
     "elevenlabs": (_elevenlabs, "mp3"),
     "openai": (_openai, "mp3"),
+    "gemini": (_gemini, "wav"),
     "kokoro": (_kokoro, "wav"),
     "voicebox": (_voicebox, "wav"),
     "silent": (_silent, "wav"),
@@ -348,6 +392,7 @@ def synthesize(
             "STUDIO_VOICE_INSTRUCTIONS",
             "OPENAI_TTS_MODEL",
             "ELEVENLABS_MODEL",
+            *(["GEMINI_TTS_MODEL"] if provider == "gemini" else []),
             "VOICEBOX_API_URL",
         )
     ]

@@ -21,6 +21,7 @@ from studio.models import SceneAudio, WordTiming
 HIGHLIGHT = "&H0000E5FF"  # yellow, ASS is &HAABBGGRR
 WHITE = "&H00FFFFFF"
 GREEN = "&H006EFF3D"
+GOLD = "&H0045B8F5"  # ASS colours are blue, green, red
 
 
 class LookError(MediaError):
@@ -89,6 +90,17 @@ LOOKS: Dict[str, Look] = {
             uppercase=True,
             highlight=GREEN,
             pop=118,
+        ),
+        Look(
+            "story",
+            "Story: a short phrase, spoken word in gold",
+            "Montserrat ExtraBold",
+            (3, 6),
+            (0.047, 0.06),
+            (0.22, 0.08),
+            uppercase=False,
+            highlight=GOLD,
+            pop=112,
         ),
         Look(
             "calm",

@@ -32,12 +32,14 @@ from studio import (
     costs,
     director,
     export,
+    foley,
     kokoro,
     layers,
     music,
     own_picture,
     script_check,
     sfx,
+    story,
     thumbnail,
     visuals,
     voice,
@@ -253,13 +255,16 @@ def render(
     work.mkdir(parents=True, exist_ok=True)
     save_plan(plan, folder)
     # Picked before any paid call, so a wrong path or an empty folder costs nothing.
-    story = " ".join([plan.title] + [s.narration for s in plan.scenes])
+    words_told = " ".join([plan.title] + [s.narration for s in plan.scenes])
     try:
-        track, mood = music.choose(opts.music, story, seed=plan.title, mood=opts.mood)
+        track, mood = music.choose(opts.music, words_told, seed=plan.title, mood=opts.mood)
     except ValueError as exc:
         raise MediaError(str(exc)) from exc
     try:
-        sounds = sfx.library(opts.sfx) if opts.sfx else []
+        folder_of_sounds = opts.sfx
+        if folder_of_sounds and folder_of_sounds.name == "made" and not folder_of_sounds.is_dir():
+            folder_of_sounds = foley.write(assets / "made_sounds")
+        sounds = sfx.library(folder_of_sounds) if folder_of_sounds else []
     except ValueError as exc:
         raise MediaError(str(exc)) from exc
     if track and mood:
@@ -281,6 +286,7 @@ def render(
     costs.check_budget(planned, max_cost)
     # Captions are burned in last; find out now, not after paying for every scene.
     captions.pick_look(plan.caption_look)
+    story.check_finish(plan.finish)
     if tts == "kokoro":
         try:
             kokoro.ready(opts.voice or voice.DEFAULT_VOICES[tts])
@@ -351,6 +357,11 @@ def render(
                     plan.aspect_ratio,
                     assets,
                     animator,
+                    **(
+                        {"big_text": plan.scenes[i].big_text}
+                        if animator == "layers" and plan.scenes[i].big_text
+                        else {}
+                    ),
                 )
                 for i in others
             }
@@ -370,6 +381,7 @@ def render(
                     )
 
     size = plan.resolution
+    scores = story.scores([s.score for s in plan.scenes])
     for i in staged:
         log.info("Scene %d: filming its characters", plan.scenes[i].id)
         motion[i] = characters.clip(plan.scenes[i], clip_lengths[i], size, assets, images[i])
@@ -378,9 +390,16 @@ def render(
         out = work / f"clip_{i:02d}.mp4"
         clip = motion[i]
         if clip is not None:
-            clips.append(assemble.render_motion(clip, clip_lengths[i], size, out))
+            made_clip = assemble.render_motion(clip, clip_lengths[i], size, out)
         else:
-            clips.append(assemble.render_still(images[i], clip_lengths[i], i, size, out))
+            made_clip = assemble.render_still(images[i], clip_lengths[i], i, size, out)
+        # Layers put the big type behind the person; anything else gets it on top.
+        text = plan.scenes[i].big_text
+        if animator == "layers" and clip is not None and i not in staged:
+            text = ""
+        hit = bool(plan.scenes[i].big_text)
+        dressed = story.dress(made_clip, text, plan.finish, size, assets, hit, scores[i])
+        clips.append(dressed)
     log.info("Rendered %d scene clips", n)
 
     # 4. Assemble picture, sound and captions.
