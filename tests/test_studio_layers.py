@@ -8,7 +8,8 @@ import pytest
 from PIL import Image, ImageDraw
 
 import make_video
-from studio import costs, doctor, layers, run, visuals
+from studio import costs, doctor, layers, run, story, underline, visuals
+from studio.media import short_hash
 
 SIZE = (270, 480)
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
@@ -136,3 +137,68 @@ def test_the_real_model_finds_a_person_shape():
     draw.rectangle((190, 700, 350, 940), fill=(240, 240, 240))
     mask = layers.cutout(img)
     assert mask.getpixel((270, 500)) > 200 and mask.getpixel((40, 100)) < 30
+
+
+def _chalk_pixels(img, x0, y0, x1, y1):
+    rgb = img.convert("RGB")
+    return [
+        (x, y)
+        for y in range(y0, y1)
+        for x in range(x0, x1)
+        if rgb.getpixel((x, y))[1] > 150 and rgb.getpixel((x, y))[2] > 150
+    ]
+
+
+@needs_ffmpeg
+def test_underline_sits_behind_the_front_and_draws_on(tmp_path):
+    back = tmp_path / "back.png"
+    front = tmp_path / "front.png"
+    Image.new("RGB", SIZE, (0, 0, 0)).save(back)
+    cutout_img = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    ImageDraw.Draw(cutout_img).rectangle((115, 0, 155, SIZE[1]), fill=(220, 30, 30, 255))
+    cutout_img.save(front)
+
+    behind = story.big_type("1971", SIZE, tmp_path)
+    under = underline.picture("1971", SIZE, "on", tmp_path)
+    x0, y0, x1, y1 = underline.layout("1971", SIZE)
+    clip = layers.film(back, front, 1.2, 0, SIZE, tmp_path / "line.mp4", behind, under, "1971")
+
+    def frame(at):
+        shot = tmp_path / f"frame_{at}.png"
+        cmd = ["ffmpeg", "-loglevel", "error", "-y", "-ss", str(at), "-i", str(clip)]
+        subprocess.run([*cmd, "-frames:v", "1", str(shot)], check=True)
+        with Image.open(shot) as img:
+            return img.convert("RGB")
+
+    start_frame = frame(0.1)
+    assert _chalk_pixels(start_frame, x0, y0, x1, y1) == []
+
+    end_frame = frame(1.0)
+    beside = [(x, y) for x, y in _chalk_pixels(end_frame, x0, y0, x1, y1) if x < 105 or x > 165]
+    assert beside
+    assert _chalk_pixels(end_frame, 125, y0, 145, y1) == []
+    assert end_frame.getpixel((135, (y0 + y1) // 2))[0] > 150
+
+
+def test_cache_key_without_underline_is_unchanged(tmp_path, monkeypatch):
+    image = picture(tmp_path / "a.png")
+    expected = short_hash("layers", layers.VERSION, layers._mark(image), 1.0, *SIZE, "1971")
+    expected_clip = tmp_path / f"motion_01_{expected}.mp4"
+    expected_clip.write_bytes(b"x" * 2000)
+    assert layers.animate(image, 1.0, 1, SIZE, tmp_path, big_text="1971") == expected_clip
+
+    plain = short_hash("layers", layers.VERSION, layers._mark(image), 1.0, *SIZE)
+    plain_clip = tmp_path / f"motion_01_{plain}.mp4"
+    plain_clip.write_bytes(b"x" * 2000)
+    assert layers.animate(image, 1.0, 1, SIZE, tmp_path, underline="gold") == plain_clip
+
+    monkeypatch.setattr(layers, "ready", lambda: None)
+    monkeypatch.setattr(layers, "split", lambda *a: (image, image))
+    monkeypatch.setattr(story, "big_type", lambda *a: image)
+    monkeypatch.setattr(underline, "picture", lambda *a: image)
+    monkeypatch.setattr(layers, "film", lambda back, front, length, idx, size, out, *a: out)
+    with_on = layers.animate(image, 1.0, 1, SIZE, tmp_path, big_text="1971", underline="on")
+    with_gold = layers.animate(image, 1.0, 1, SIZE, tmp_path, big_text="1971", underline="gold")
+    assert with_on != expected_clip
+    assert with_gold != expected_clip
+    assert with_on != with_gold

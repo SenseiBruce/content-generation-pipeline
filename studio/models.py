@@ -54,6 +54,8 @@ class Scene(BaseModel):
     haze: str = ""
     # "on", or a colour, for a light sweep gliding over this scene's picture.
     sweep: str = ""
+    # "on", or a colour, for a chalk underline under this scene's big type.
+    underline: str = ""
     # Seconds of picture with no voice and no captions before this scene's line.
     pause: float = Field(default=0.0, ge=0, le=MAX_PAUSE)
     # A picture you supplied: its file name in the assets folder. Empty = AI picture.

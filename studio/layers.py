@@ -20,6 +20,7 @@ from typing import Any, List, NamedTuple, Optional, Tuple
 from PIL import Image, ImageFilter, ImageOps
 
 from studio import local_models, story
+from studio import underline as _underline
 from studio.media import run_ffmpeg, short_hash
 
 FPS = 30
@@ -209,9 +210,16 @@ def _zoompan(
     return f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={size}:fps={FPS}"
 
 
-def _between() -> str:
-    """The third picture (big type) laid over the back, before the front goes on."""
-    return f"[2:v]{story.POP_IN}[t];[b][t]overlay={story.DROP}:format=yuv444[b2];"
+def _between(line: Optional[Tuple[str, Tuple[int, int], float]] = None) -> str:
+    """The big type (and optional underline) laid over the back, before the front goes on."""
+    graph = f"[2:v]{story.POP_IN}[t];[b][t]overlay={story.DROP}:format=yuv444[b2];"
+    if line is not None:
+        text, size, length = line
+        graph += (
+            f"[3:v]{_underline.reveal(length)}[u];"
+            f"[b2][u]overlay={_underline.where(text, size, length)}:format=yuv444[b3];"
+        )
+    return graph
 
 
 def film(
@@ -222,24 +230,30 @@ def film(
     size: Tuple[int, int],
     out: Path,
     behind: Optional[Path] = None,
+    under: Optional[Path] = None,
+    big_text: str = "",
 ) -> Path:
     """Move the two layers for ``length`` seconds, with ``behind`` (big type) between them."""
     move = MOVES[index % len(MOVES)]
     frames = max(int(round(length * FPS)), 1)
     dims = f"{size[0]}x{size[1]}"
     big = f"scale={size[0] * 2}:{size[1] * 2}"  # zoompan steps by whole pixels; hide that
+    line = (big_text, size, length) if (behind and under and big_text) else None
+    base = "[b3]" if line else ("[b2]" if behind else "[b]")
     graph = (
         f"[0:v]{big},format=yuv444p,"
         f"{_zoompan(move.back, (0.5, 0.45), move.slide, frames, dims)}[b];"
         f"[1:v]{big},format=yuva444p,"
         f"{_zoompan(move.front, _anchor(front), -move.slide, frames, dims)}[f];"
-        + (_between() if behind else "")
-        + ("[b2]" if behind else "[b]")
+        + (_between(line) if behind else "")
+        + base
         + "[f]overlay=format=yuv444,setsar=1,format=yuv420p[v]"
     )
     still = ["-loop", "1", "-framerate", str(FPS), "-i"]
     part = out.with_name(f".{out.name}")
     extra = [*still, str(behind)] if behind else []
+    if line:
+        extra += [*still, str(under)]
     try:
         run_ffmpeg(
             [*still, str(back), *still, str(front), *extra, "-filter_complex", graph, "-map", "[v]"]
@@ -259,15 +273,20 @@ def animate(
     size: Tuple[int, int],
     out_dir: Path,
     big_text: str = "",
+    underline: str = "",
 ) -> Path:
     """A clip of ``image`` with depth, reused when nothing about it changed."""
     seconds = round(duration, 2)
     words = [big_text] if big_text else []
+    line = underline if (big_text and underline) else ""
+    if line:
+        words.append(f"underline:{line}")
     key = short_hash("layers", VERSION, _mark(image), seconds, *size, *words)
     out = out_dir / f"motion_{scene_id:02d}_{key}.mp4"
     if not (out.exists() and out.stat().st_size > 1000):
         ready()
         back, front = split(image, size, out_dir)
         behind = story.big_type(big_text, size, out_dir) if big_text else None
-        film(back, front, seconds, scene_id - 1, size, out, behind)
+        under = _underline.picture(big_text, size, line, out_dir) if line else None
+        film(back, front, seconds, scene_id - 1, size, out, behind, under, big_text)
     return out

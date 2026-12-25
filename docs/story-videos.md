@@ -24,7 +24,7 @@ personal line. Say it like telling a friend a thing you can hardly believe.
 
 ## The script
 
-The usual labelled script, with seven extra lines. `Big:` is huge type for that scene.
+The usual labelled script, with eight extra lines. `Big:` is huge type for that scene.
 `Score:` is a small score bar that stays until the next `Score:` or `Score: off`.
 `Clock: 79` (or `Clock: 90+3`) puts the match minute (`79'`, `90+3'`) in a small box to the
 right of the score bar, or centred on its own when no score is showing. Like `Score:`, it
@@ -43,6 +43,11 @@ that scene's picture and haze, behind the words, score, clock, confetti and capt
 a colour with `Sweep: gold` or `Sweep: skyblue`; `Sweep: off` turns it off. It starts 0.3
 seconds into the scene and takes about 1.2 seconds (or finishes just before a shorter
 scene ends).
+`Underline: on` draws a rough hand-drawn chalk line from left to right under that scene's
+`Big:` words just after they land (0.3 seconds in, taking about 0.4 seconds), then holds
+it until the scene ends. Name a colour with `Underline: gold` or `Underline: skyblue`;
+`Underline: off` turns it off. A scene with no `Big:` words ignores it. With moving layers
+it sits behind the person, just like the `Big:` words.
 
 ```text
 Scene 3
@@ -84,5 +89,4 @@ whoosh, matched to the script's `SFX:` lines.
 
 ## What the hand-built Argentina v Egypt reel had that this does not
 
-Crowd noise and music tracks (add your own with `--sfx` and `--music`),
-and chalk underlines.
+Crowd noise and music tracks (add your own with `--sfx` and `--music`).

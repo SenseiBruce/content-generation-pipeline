@@ -361,7 +361,14 @@ def render(
                     assets,
                     animator,
                     **(
-                        {"big_text": plan.scenes[i].big_text}
+                        {
+                            "big_text": plan.scenes[i].big_text,
+                            **(
+                                {"underline": plan.scenes[i].underline}
+                                if plan.scenes[i].underline
+                                else {}
+                            ),
+                        }
                         if animator == "layers" and plan.scenes[i].big_text
                         else {}
                     ),
@@ -422,6 +429,7 @@ def render(
             drifting,
             clocks[i],
             plan.scenes[i].sweep,
+            plan.scenes[i].underline,
         )
         clips.append(dressed)
     log.info("Rendered %d scene clips", n)
