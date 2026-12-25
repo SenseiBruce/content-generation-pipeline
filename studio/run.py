@@ -389,6 +389,7 @@ def render(
         log.info("Scene %d: filming its characters", plan.scenes[i].id)
         motion[i] = characters.clip(plan.scenes[i], clip_lengths[i], size, assets, images[i])
     clips: List[Path] = []
+    falling = 0.0
     for i in range(n):
         out = work / f"clip_{i:02d}.mp4"
         clip = motion[i]
@@ -401,7 +402,12 @@ def render(
         if animator == "layers" and clip is not None and i not in staged:
             text = ""
         hit = bool(plan.scenes[i].big_text)
-        dressed = story.dress(made_clip, text, plan.finish, size, assets, hit, scores[i])
+        paper = plan.scenes[i].confetti
+        # Scenes in a row share one fall, so it does not start over at the cut.
+        falling = falling + lengths[i - 1] if paper and i and plan.scenes[i - 1].confetti else 0.0
+        dressed = story.dress(
+            made_clip, text, plan.finish, size, assets, hit, scores[i], paper, falling
+        )
         clips.append(dressed)
     log.info("Rendered %d scene clips", n)
 

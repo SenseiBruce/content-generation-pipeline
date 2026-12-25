@@ -72,6 +72,7 @@ VISUAL_LABELS = {
     "setting",
 }
 SCORE_LABELS = {"score", "scoreboard"}
+CONFETTI_LABELS = {"confetti"}
 PAUSE_LABELS = {"pause", "silence", "silent beat"}
 BIG_LABELS = {"big", "big text", "big number", "huge text"}
 TEXT_LABELS = {
@@ -133,6 +134,7 @@ class _Draft:
     big: List[str] = field(default_factory=list)
     score: List[str] = field(default_factory=list)
     pause: float = 0.0
+    confetti: str = ""
     sfx: List[str] = field(default_factory=list)
 
     def empty(self) -> bool:
@@ -164,6 +166,7 @@ def _label_kind(label: str) -> Optional[str]:
         ("big", BIG_LABELS),
         ("score", SCORE_LABELS),
         ("pause", PAUSE_LABELS),
+        ("confetti", CONFETTI_LABELS),
         ("sfx", SFX_LABELS),
         ("motion", MOTION_LABELS),
         ("title", TITLE_LABELS),
@@ -219,6 +222,8 @@ def _route(kind: str, value: str, draft: _Draft) -> None:
         draft.score.append(_strip_quotes(value))
     elif kind == "pause":
         draft.pause = pause_seconds(value)
+    elif kind == "confetti":
+        draft.confetti = "" if value.lower() in ("off", "no", "none") else _strip_quotes(value)
     elif kind == "big":
         draft.big.append(_strip_quotes(value))
     elif kind == "sfx":
@@ -289,6 +294,7 @@ def _drafts_to_scenes(drafts: List[_Draft], split_long: bool) -> List[Scene]:
                     big_text=" ".join(draft.big) if index == 0 else "",
                     score=" ".join(draft.score) if index == 0 else "",
                     pause=draft.pause if index == 0 else 0.0,
+                    confetti=draft.confetti,
                 )
             )
     if scenes and (pending_sfx or pending_visual):
@@ -422,6 +428,7 @@ def _scene_from_dict(index: int, data: Dict[str, Any]) -> Scene:
         sfx=list(sfx) + draft.sfx,
         big_text=pick("big_text"),
         score=pick("score"),
+        confetti=pick("confetti"),
         pause=pause_seconds(str(data["pause"])) if data.get("pause") else draft.pause,
     )
 
