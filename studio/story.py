@@ -11,7 +11,7 @@ from typing import List, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from studio import confetti, haze, sweep, thumbnail
+from studio import confetti, haze, sweep, thumbnail, underline
 from studio.media import probe_duration, run_ffmpeg, short_hash
 
 FINISHES = ("", "painted")
@@ -155,6 +155,7 @@ def dress(
     drifting: float = 0.0,
     clock: str = "",
     light: str = "",
+    chalk: str = "",
 ) -> Path:
     """``clip`` with its words, score and finish; unchanged if there are none.
 
@@ -164,6 +165,7 @@ def dress(
     ``smoke`` is haze, the same way, which has been ``drifting``; the words stay in front of it.
     ``clock`` is the match minute shown beside the score bar, or centred on its own.
     ``light`` is a diagonal light sweep passing over the picture and haze once.
+    ``chalk`` is a hand-drawn chalk underline drawn left to right under ``text``.
     """
     if not (text or finish or score or clock or paper or smoke or light):
         return clip
@@ -174,14 +176,21 @@ def dress(
     inputs = ["-i", str(clip)]
     steps = [f"[0:v]{grade}[v0]"]
     over = []
+    duration = probe_duration(clip) if (light or (chalk and text) or paper) else 0.0
     if smoke:
         over.append((haze.picture(size, smoke, out_dir), "format=rgba", haze.drift(drifting)))
     if light:
-        over.append(
-            (sweep.picture(size, light, out_dir), "format=rgba", sweep.glide(probe_duration(clip)))
-        )
+        over.append((sweep.picture(size, light, out_dir), "format=rgba", sweep.glide(duration)))
     if text:
         over.append((big_type(text, size, out_dir), POP_IN, DROP))
+    if chalk and text:
+        over.append(
+            (
+                underline.picture(text, size, chalk, out_dir),
+                underline.reveal(duration),
+                underline.where(text, size, duration),
+            )
+        )
     if score or clock:
         over.append((score_bar(score, size, out_dir, clock=clock), "format=rgba", "x=0:y=0"))
     for i, (picture, prepare, where) in enumerate(over, 1):
@@ -189,7 +198,7 @@ def dress(
         steps.append(f"[{i}:v]{prepare}[t{i}];[v{i - 1}][t{i}]overlay={where}:shortest=1[v{i}]")
     if paper:
         film = clip.with_name(f"{clip.stem}_confetti.mov")
-        inputs += ["-i", str(confetti.film(size, probe_duration(clip), paper, film, falling))]
+        inputs += ["-i", str(confetti.film(size, duration, paper, film, falling))]
         steps.append(f"[v{len(over)}][{len(over) + 1}:v]overlay=shortest=0:eof_action=pass[paper]")
     last = "paper" if paper else f"v{len(over)}"
     steps.append(f"[{last}]setsar=1,format=yuv420p[v]")

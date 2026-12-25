@@ -422,6 +422,7 @@ def render(
             drifting,
             clocks[i],
             plan.scenes[i].sweep,
+            plan.scenes[i].underline,
         )
         clips.append(dressed)
     log.info("Rendered %d scene clips", n)
